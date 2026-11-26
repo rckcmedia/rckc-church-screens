@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset=utf-8><title>Lower Third</title>
+<style>
+html,body{margin:0;width:100vw;height:100vh;overflow:hidden;background:transparent}
+#wrap{position:absolute;left:0;right:0;display:flex;padding:0 4vw;box-sizing:border-box}
+#box{position:relative;overflow:hidden;max-width:100%;box-sizing:border-box;transition:opacity .4s ease, transform .45s cubic-bezier(.2,.8,.2,1);opacity:0}
+#box.slide{transform:translateY(40%)} #box.fade{transform:none}
+#box.on{opacity:1;transform:none}
+#bar{position:absolute;left:0;top:0;bottom:0;width:.5vw}
+#txt{white-space:pre-wrap}
+#ref{font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.35vw}#ref:empty{display:none}
+</style></head><body>
+<div id=wrap><div id=box><div id=bar></div><div id=ref></div><div id=txt></div></div></div>
+<script src="/shared.js"></script>
+<script>
+let cur='',curKey='',swapT;
+const box=document.getElementById('box'),txt=document.getElementById('txt');
+new EventSource('/events?lite=1').onmessage=e=>{
+  const S=JSON.parse(e.data).state,T=S.lower,L=S.layers||{},s=liveSlide(S);
+  applyFonts(S);
+  const wrap=document.getElementById('wrap');
+  wrap.style.bottom=T.bottom+'vh';wrap.style.justifyContent={left:'flex-start',center:'center',right:'flex-end'}[T.align];
+  const hex=T.box.replace('#','');const rgb=[0,2,4].map(i=>parseInt(hex.substr(i,2),16)).join(',');
+  Object.assign(box.style,{width:T.width+'vw',background:`rgba(${rgb},${T.boxOpacity})`,borderRadius:T.radius/10+'vw',padding:T.bar!==false?'1.4vw 2.4vw 1.4vw 3vw':'1.4vw 2.4vw'});
+  Object.assign(txt.style,{fontFamily:`'${T.font}',sans-serif`,fontWeight:T.weight,fontSize:T.size/19.2+'vw',lineHeight:1.25,color:T.color,textAlign:T.align});
+  const bar=document.getElementById('bar'),showBar=T.bar!==false;
+  bar.style.display=showBar?'':'none';bar.style.background=T.accent;
+  const R=document.getElementById('ref');Object.assign(R.style,{color:T.accent,fontFamily:`'${T.font}',sans-serif`,fontSize:T.size*.55/19.2+'vw',textAlign:T.align});
+  document.getElementById('bar').style.borderRadius=`${T.radius/10}vw 0 0 ${T.radius/10}vw`;
+  const on=box.classList.contains('on');box.className=T.anim+(on?' on':'');
+  // ?preview=1 (the operator's Lower 3rd tab) always shows something so the design can be seen
+  const PREVIEW=/preview=1/.test(location.search),real=s&&s.text.trim()&&s.item;
+  const show=PREVIEW||(L.lower&&real);
+  if(!show){clearTimeout(swapT);box.classList.remove('on');cur='';curKey='';return}
+  const text=real?s.text:'Amazing grace! How sweet the sound\nThat saved a wretch like me!',ref=real?(s.ref||''):'',key=real?JSON.stringify([S.live,S.liveSeq]):'sample';
+  if(text===cur&&key===curKey&&R.textContent===ref)return;
+  clearTimeout(swapT);
+  if(key===curKey||!cur){ // same slide edited, or first show: update in place
+    txt.textContent=text;R.textContent=ref;requestAnimationFrame(()=>box.classList.add('on'));
+  } else { // new slide: animate out, swap, animate in
+    box.classList.remove('on');
+    swapT=setTimeout(()=>{txt.textContent=text;R.textContent=ref;box.classList.add('on')},300);
+  }
+  cur=text;curKey=key;
+};
+</script></body></html>

@@ -1,0 +1,91 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="/logo.svg"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0d0f13"><title>Church Screens Remote</title>
+<style>
+:root{--bg:#0d0f13;--panel:#151920;--panel2:#1c212b;--line:#2a303b;--text:#e8ebf1;--muted:#8b93a3;--accent:#5b8cff;--live:#ef4444;--warn:#f2b544}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,"Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+.wrap{max-width:720px;margin:0 auto;padding:12px 14px 40px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.dot{width:10px;height:10px;border-radius:50%;background:#555;flex:none}.dot.on{background:var(--live);box-shadow:0 0 10px var(--live)}
+.title{font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mons{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}
+.mon .lbl{font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--muted);margin-bottom:5px}
+.mon .lbl.live{color:var(--live)}
+.thumb{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000;border:1px solid var(--line)}
+.mon.l .thumb{border:2px solid var(--live)}
+.nav{display:grid;grid-template-columns:1fr 1.6fr;gap:10px;margin:12px 0}
+.nav button{height:76px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);font-size:20px;font-weight:800}
+.nav .next{background:var(--accent);border-color:var(--accent);color:#fff}
+.nav button:active{transform:scale(.98)}
+.tg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.tg button{height:46px;border-radius:11px;border:1px solid var(--line);background:var(--panel);font-weight:700}
+.tg button.on.w{background:rgba(242,181,68,.18);border-color:var(--warn);color:#ffe6b0}
+.tg button.on.b{background:rgba(91,140,255,.18);border-color:var(--accent);color:#cfe0ff}
+.tg button.on.r{background:rgba(239,68,68,.2);border-color:var(--live);color:#ffd4d4}
+h3{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:16px 2px 8px}
+.favs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.favs button{flex:none;height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:600}
+.favs button.live{border-color:var(--live);color:#ffd4d4}
+.item{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-bottom:8px;overflow:hidden}
+.item>button{width:100%;display:flex;align-items:center;gap:10px;padding:12px;border:0;background:none;text-align:left;font-weight:700}
+.item>button span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item>button i{font-style:normal;color:var(--muted);font-weight:500;font-size:13px}
+.item.liveitem{border-color:rgba(239,68,68,.6)}
+.slides{display:none;padding:0 10px 10px;gap:6px;flex-direction:column}
+.item.open .slides{display:flex}
+.sl{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);text-align:left;font-size:14px;white-space:pre-wrap}
+.sl b{font-size:11px;color:var(--muted);flex:none;min-width:22px}
+.sl.live{border-color:var(--live);background:rgba(239,68,68,.15)}
+.pin{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:9;padding:20px}
+.pin.show{display:flex}
+.pin .box{width:100%;max-width:320px;text-align:center}
+.pin input{width:100%;height:64px;font-size:32px;text-align:center;letter-spacing:.4em;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);margin:14px 0}
+.pin button{width:100%;height:52px;border-radius:12px;border:0;background:var(--accent);color:#fff;font-weight:800}
+.err{color:#ffb4b4;min-height:22px;font-size:14px}
+.off{color:var(--muted);text-align:center;padding:30px}
+</style></head><body>
+<div class="pin" id="pin"><div class="box"><div style="font-size:22px;font-weight:800">Church Screens Remote</div>
+  <div style="color:var(--muted);margin-top:6px">Enter the PIN shown in Settings → Remote on the presentation computer.</div>
+  <input id="pinIn" inputmode="numeric" maxlength="4" autocomplete="off"><div class="err" id="pinErr"></div><button onclick="tryPin()">Connect</button></div></div>
+<div class="wrap" id="app"><div class="off">Connecting…</div></div>
+<script src="/shared.js"></script>
+<script>
+let S=null,PIN='',openItem=null;
+const $=id=>document.getElementById(id);
+try{PIN=localStorage.getItem('csPin')||''}catch{}
+// the QR code in Settings → Remote carries the PIN after the # so scanning connects straight away
+{const m=location.hash.match(/pin=(\d+)/);if(m){PIN=m[1];try{localStorage.setItem('csPin',PIN)}catch{};history.replaceState(null,'',location.pathname)}}
+async function check(p){try{return (await (await fetch('/api/remote-check?pin='+encodeURIComponent(p))).json()).ok}catch{return false}}
+async function tryPin(){const p=$('pinIn').value.trim();if(await check(p)){PIN=p;try{localStorage.setItem('csPin',p)}catch{};$('pin').classList.remove('show');$('pinErr').textContent=''}else $('pinErr').textContent='That PIN is not right.'}
+$('pinIn').addEventListener('keydown',e=>{if(e.key==='Enter')tryPin()});
+(async()=>{if(!await check(PIN))$('pin').classList.add('show')})();
+async function cmd(c){
+  const r=await fetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/json','x-pin':PIN},body:JSON.stringify(c)});
+  if(r.status===401){$('pin').classList.add('show');$('pinErr').textContent='Please enter the PIN again.'}
+  if(navigator.vibrate)navigator.vibrate(15);
+}
+function nextOf(){const L=S.live;if(!L||L.kind!=='item')return null;const items=S.items,k=items.findIndex(i=>i.id===L.itemId),it=k>=0?items[k]:(L.itemId==='temp'?S.temp:null);
+  if(it&&L.idx+1<it.slides.length)return [it,L.idx+1];if(k<0)return null;for(let j=k+1;j<items.length;j++)if(items[j].slides.length)return [items[j],0];return null}
+function render(){
+  setShared(S);const s=liveSlide(S),L=S.layers||{},n=nextOf();
+  if(openItem===null&&S.live&&S.live.kind==='item')openItem=S.live.itemId;
+  const thumb=(sl,t,o)=>`<div class="thumb">${sl?slideHTML(sl.text,t,o):''}</div>`;
+  $('app').innerHTML=`
+    <div class="top"><span class="dot ${s&&!L.black?'on':''}"></span><div class="title">${s?esc(s.item?s.item.title:s.label||'Favorite'):'Nothing live'}</div></div>
+    <div class="mons"><div class="mon l"><div class="lbl live">LIVE</div>${thumb(s,s&&s.theme,{media:s&&s.media,ref:s&&s.ref,hideText:!L.text,black:L.black})}</div>
+      <div class="mon"><div class="lbl">NEXT</div>${n?thumb(n[0].slides[n[1]],styledTheme(findTheme(S,n[0].slides[n[1]].theme||n[0].theme),n[0].slides[n[1]].style),{media:findMedia(S,n[0].slides[n[1]].media),ref:n[0].slides[n[1]].ref}):'<div class="thumb"></div>'}</div></div>
+    <div class="nav"><button onclick="cmd({cmd:'prev'})">◀ Prev</button><button class="next" onclick="cmd({cmd:'next'})">Next ▶</button></div>
+    <div class="tg"><button class="w ${!L.text?'on':''}" onclick="cmd({cmd:'text'})">${L.text?'Clear text':'Text hidden'}</button>
+      <button class="r ${L.black?'on':''}" onclick="cmd({cmd:'black'})">Black</button>
+      <button class="b ${L.lower?'on':''}" onclick="cmd({cmd:'lower'})">Lower third</button></div>
+    ${(S.favorites||[]).length?`<h3>Favorites</h3><div class="favs">${S.favorites.map(f=>`<button class="${S.live&&S.live.kind==='fav'&&S.live.id===f.id?'live':''}" onclick="cmd({cmd:'fav',id:'${f.id}'})">${esc(f.label||'Favorite')}</button>`).join('')}</div>`:''}
+    <h3>Service</h3>
+    ${(S.items||[]).map(it=>{const li=S.live&&S.live.kind==='item'&&S.live.itemId===it.id;return `<div class="item ${openItem===it.id?'open':''} ${li?'liveitem':''}">
+      <button onclick="openItem=openItem==='${it.id}'?'':'${it.id}';render()"><span>${esc(it.title||'Untitled')}</span><i>${it.slides.length}</i></button>
+      <div class="slides">${it.slides.map((sl,i)=>`<button class="sl ${li&&S.live.idx===i?'live':''}" onclick="cmd({cmd:'go',itemId:'${it.id}',idx:${i}})"><b>${i+1}</b><span>${esc((sl.text||sl.label||'(picture)').slice(0,160))}</span></button>`).join('')}</div></div>`}).join('')||'<div class="off">The service is empty.</div>'}`;
+  fitSlides(document);
+}
+new EventSource('/events?lite=1').onmessage=e=>{S=JSON.parse(e.data).state;render()};
+</script></body></html>

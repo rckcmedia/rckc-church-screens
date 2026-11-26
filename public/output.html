@@ -1,0 +1,56 @@
+<!doctype html><html><head><meta charset=utf-8><title>Output</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000;cursor:none}
+.layer{position:fixed;inset:0;container-type:inline-size;will-change:opacity,transform}</style></head>
+<body>
+<div id=bga class=layer style="z-index:1"></div><div id=bgb class=layer style="z-index:2"></div>
+<div id=ov class=layer style="z-index:3"></div>
+<div id=fga class=layer style="z-index:5"></div><div id=fgb class=layer style="z-index:6"></div>
+<script src="/shared.js"></script>
+<script>
+// Background and text are separate layer pairs, each with its own transition (set in the Transitions tab).
+// A background that doesn't change (e.g. a motion background) keeps playing across slides.
+const el=id=>document.getElementById(id);
+const BG=makeLayerPair(el('bga'),el('bgb'),{base:1,clearOld:true});
+// alert strip: tells the app when it has finished scrolling so the operator's Alert button turns off
+const ALERT=makeAlert(document.body,seq=>fetch('/api/alert-done',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seq})}));
+let lastAlert=null;addEventListener('resize',()=>lastAlert&&ALERT.update(lastAlert));
+const FG=makeLayerPair(el('fga'),el('fgb'),{base:5,fit:true});
+let ovKey=null;
+let bgKeyNow=null,fgKeyNow=null,fgHtmlNow=null,vseq=null;
+addEventListener('resize',()=>fitSlides());
+// tell the operator window where the live video is, for the play bar's time and slider
+setInterval(()=>{const v=BG.cur().querySelector('video[data-media]');if(!v||!isFinite(v.duration))return;
+  fetch('/api/vpos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:v.getAttribute('src')||'',t:v.currentTime,d:v.duration,paused:v.paused})}).catch(()=>{})},500);
+new EventSource('/events?lite=1').onmessage=e=>{
+  const S=JSON.parse(e.data).state,L=S.layers||{},s=liveSlide(S),black=!s||L.black;
+  const T=S.transitions||DEFAULT_TRANSITIONS;
+  lastAlert=S.alert;ALERT.update(S.alert);
+  // background
+  const bk=bgKey(s,black);
+  setShared(S);
+  let bgWait=null;
+  if(bk!==bgKeyNow){bgKeyNow=bk;BG.swap(bgHTML(s&&s.theme,s&&s.media,{black,mode:'live',noOv:true}),T.bg);bgWait=BG.ready;vseq=null}
+  // theme pictures (logos) live in their own layer so they stay put between slides
+  const ot=black||!s?null:s.theme,ok=overlayKey(ot);
+  if(ok!==ovKey){ovKey=ok;const h=ot?overlayHTML(ot,'live'):'';if(bgWait)bgWait.then(()=>{if(ovKey===ok)el('ov').innerHTML=h});else el('ov').innerHTML=h}else if(ot)restyleOverlays(el('ov'),ot);
+  // size/position tweaks: restyle the picture/video in place so a playing video isn't restarted
+  const mel=BG.cur().querySelector('[data-mel]');
+  if(mel&&s&&s.media){const c=mediaCSS(s.media);if(mel._css!==c){mel._css=c;mel.style.cssText=c}}
+  // media video: live loop/mute settings and play/pause/restart commands
+  const v=BG.cur().querySelector('video[data-media]');
+  if(v&&s&&s.media){
+    v.loop=s.media.loop!==false;v.muted=!!s.media.mute;
+    const c=S.vctl||{seq:0,state:'play'};
+    if(c.seq!==vseq){
+      if(vseq!==null||c.restart||c.seek!=null){if(c.restart)v.currentTime=0;if(c.seek!=null)v.currentTime=c.seek;c.state==='pause'?v.pause():v.play().catch(()=>{})}
+      vseq=c.seq;
+    }
+  }
+  // text: same slide being edited updates in place; a different slide uses the text transition
+  const html=black?'':fgHTML(s.text,s.theme,{hideText:!L.text,ref:s.ref});
+  if(html===fgHtmlNow)return;fgHtmlNow=html;
+  const key=JSON.stringify([S.live,S.liveSeq,black,!!L.text]);
+  if(key===fgKeyNow){FG.cur().innerHTML=html;fitSlides(FG.cur());return}
+  fgKeyNow=key;FG.swap(html,T.text,bgWait);   // new text waits for a new background, so they arrive together
+};
+</script></body></html>
