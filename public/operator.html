@@ -266,6 +266,8 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
 .fnsample{font-size:24px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fnname{height:28px;width:220px;font-size:13px}
 .fndrop{margin-top:10px;border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--muted);font-size:13px}.fndrop.on{border-color:var(--accent);color:var(--text)}
+.fav .thumb{position:relative}
+.favkind{position:absolute;left:4px;top:4px;z-index:9;font:700 10px/1 Inter,'Segoe UI',sans-serif;color:#fff;background:rgba(0,0,0,.65);border-radius:4px;padding:3px 5px;pointer-events:none}
 .mcard .mren{height:24px;font-size:12px;padding:0 6px;width:100%}
 #svUploads:not(:empty){display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
 #svUploads .upl{width:auto}
@@ -523,7 +525,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
     </div>
     <div class="scroll" id="ltab-service">
       <div class="svc">
-        <div class="row" style="gap:8px"><input class="svname" id="sv_name" style="margin:0;flex:1;min-width:0" placeholder="Service name" oninput="svSet('name',this.value)"><button class="btn sm primary" id="sv_save" style="height:30px;flex:none;display:none" onclick="saveScratch()" data-tip="Keep this service in All services">Save</button><button class="btn sm" style="height:30px;flex:none" onclick="openServices()">All services…</button></div>
+        <div class="row" style="gap:8px"><input class="svname" id="sv_name" style="margin:0;flex:1;min-width:0" placeholder="Service name" oninput="svSet('name',this.value)"><button class="btn sm" style="height:30px;flex:none" onclick="openServices()">All services…</button></div>
       </div>
       <div class="row" style="margin-bottom:12px"><div class="section-h grow" style="margin:0">Service order</div>
         <button class="btn sm" onclick="newSlidesItem()" title="Create new slides in this service">+ New slides</button></div>
@@ -763,6 +765,38 @@ function migrateThemes(){
 }
 const sTheme=(sl,it)=>styledTheme(theme(sl.theme||(it&&it.theme)),sl.style);
 const fav=id=>S.favorites.find(f=>f.id===id);
+const favIsLive=f=>{const L=S.live;return !!L&&((L.kind==='fav'&&L.id===f.id)||(L.kind==='item'&&L.itemId==='temp'&&S.temp&&S.temp.favId===f.id))};
+function playFavItem(f){if(!f.item||!(f.item.slides||[]).length){toast('This favourite has no slides');return}
+  const it=JSON.parse(JSON.stringify(f.item));it.id='temp';it.favId=f.id;S.temp=it;ui.open='temp';goItem('temp',0)}
+function favThumb(f){
+  if(f.kind!=='item')return slideHTML(f.text,styledTheme(theme(f.theme),f.style),{ref:f.ref,media:findMedia(S,f.media)});
+  const it=f.item||{slides:[]},sl=it.slides[0]||{},n=it.slides.length;
+  return slideHTML(sl.text||'',styledTheme(theme(sl.theme||it.theme),sl.style),{ref:sl.ref,media:findMedia(S,sl.media)})+`<span class="favkind" title="Whole ${it.type==='song'?'song':it.type==='media'?'media item':'item'}: ${n} slide${n===1?'':'s'}">${it.type==='song'?'♪':it.type==='media'?'▶':'▤'} ${n}</span>`;
+}
+// pin a whole service item (or the open temporary item) as one favourite
+function pinItemFav(id){
+  const it=item(id);if(!it||!it.slides.length){toast('Open an item with slides first');return}
+  if(it.favId&&fav(it.favId)){toast('That is already a favourite');return}
+  if(it.type==='song'&&S.favorites.some(f=>f.kind==='item'&&f.item.songId===it.songId&&(f.item.arr||'')===(it.arr||''))){toast('That song is already a favourite');return}
+  const c=JSON.parse(JSON.stringify(it));delete c.id;delete c.favId;
+  S.favorites.push({id:'f'+uid(),kind:'item',label:it.title,item:c});commit();toast(`Pinned “${it.title}” to favourites`)}
+function pinSongFav(songId){const s=S.songs.find(x=>x.id===songId);if(!s)return;
+  if(S.favorites.some(f=>f.kind==='item'&&f.item.songId===songId)){toast('That song is already a favourite');return}
+  const arr=songArr(s,s.defArr)?s.defArr:'';
+  S.favorites.push({id:'f'+uid(),kind:'item',label:s.title,item:{type:'song',songId,title:s.title,theme:(S.themes.find(t=>t.id===s.theme)&&s.theme)||defTheme('song')||S.themes[0].id,arr,slides:songSlides(s,arr)}});
+  commit();toast(`Pinned “${s.title}” to favourites`)}
+function pinMediaFav(mid){const m=mediaById(mid);if(!m)return;
+  S.favorites.push({id:'f'+uid(),kind:'item',label:m.name,item:{type:'media',title:m.name,theme:defSlidesTheme(),slides:[{id:uid(),label:m.name,text:'',media:{id:mid}}]}});
+  commit();toast(`Pinned “${m.name}” to favourites`)}
+function pinMenu(e){
+  e.stopPropagation();const c=$('ctx'),p=pickedSlide(),it=item(ui.open);
+  const canSlide=p&&!p.isFav,canItem=it&&it.slides.length&&!(it.favId&&fav(it.favId));
+  if(!canSlide&&!canItem){toast('Open an item or click a slide first, then pin it');return}
+  c.innerHTML=`${canSlide?`<button onclick="hideCtx();pinFav()">▭&nbsp; Pin the selected slide</button>`:''}
+    ${canItem?`<button onclick="hideCtx();pinItemFav('${it.id}')">${it.type==='song'?'♪':it.type==='media'?'▶':'▤'}&nbsp; Pin the whole ${it.type==='song'?'song':'item'}: “${esc(it.title.length>34?it.title.slice(0,32)+'…':it.title)}”</button>`:''}`;
+  c.classList.add('show');const r=e.currentTarget.getBoundingClientRect(),w=c.offsetWidth,h=c.offsetHeight;
+  c.style.left=Math.min(r.left,innerWidth-w-8)+'px';c.style.top=Math.min(r.bottom+4,innerHeight-h-8)+'px';
+}
 function thumb(text,t,opts){return `<div class="thumb">${slideHTML(text,t,opts)}</div>`}
 function pickedSlide(){
   const p=ui.pick;if(!p)return null;
@@ -779,7 +813,8 @@ function bumpVideo(){S.vctl={seq:((S.vctl&&S.vctl.seq)||0)+1,state:'play',restar
 // liveSeq changes every time something is sent live, so the output always transitions (even verse to verse in the ribbon)
 function liveBump(){S.liveSeq=((S.liveSeq||0)+1)%1e9}
 function goItem(itemId,idx){bumpVideo();liveBump();ui.nb=null;ui.nbq='';nbClose&&nbClose();S.live={kind:'item',itemId,idx};ui.pick={kind:'item',itemId,idx};S.layers.text=true;S.layers.black=false;commit()}
-function goFav(id){bumpVideo();liveBump();S.live={kind:'fav',id};ui.pick={kind:'fav',id};S.layers.text=true;S.layers.black=false;commit()}
+// a whole-item favourite (song, slides or media) plays from a temporary copy, like scripture shown from the Bible tab
+function goFav(id){const f=fav(id);if(f&&f.kind==='item')return playFavItem(f);bumpVideo();liveBump();S.live={kind:'fav',id};ui.pick={kind:'fav',id};S.layers.text=true;S.layers.black=false;commit()}
 function nextOf(L){
   if(!L||L.kind!=='item'){const it=item(ui.open)||S.items[0];return it&&it.slides.length?{itemId:it.id,idx:0}:null}
   if(L.itemId==='temp'){const t=item('temp');return t&&L.idx+1<t.slides.length?{itemId:'temp',idx:L.idx+1}:null}
@@ -835,15 +870,15 @@ function toggleFavs(){ui.favsClosed=!ui.favsClosed;try{localStorage.setItem('fav
 function renderFavs(){
   const L=S.live,box=$('favs');box.classList.toggle('collapsed',ui.favsClosed);
   if(ui.favsClosed){ // slim bar: still one click to any favorite
-    setHTML(box,`<button class="favbar" onclick="toggleFavs()" title="Show favorites">▸ Favorites</button>`+S.favorites.map(f=>`<button class="favchip ${L&&L.kind==='fav'&&L.id===f.id?'live':''}" data-fav="${f.id}" onclick="goFav('${f.id}')">${esc(f.label||'Favorite')}</button>`).join(''));
+    setHTML(box,`<button class="favbar" onclick="toggleFavs()" title="Show favorites">▸ Favorites</button>`+S.favorites.map(f=>`<button class="favchip ${favIsLive(f)?'live':''}" data-fav="${f.id}" onclick="goFav('${f.id}')">${f.kind==='item'?(f.item.type==='song'?'♪ ':f.item.type==='media'?'▶ ':'▤ '):''}${esc(f.label||'Favorite')}</button>`).join(''));
     wireFavDrag(box);return;
   }
   setHTML(box,`<button class="lbl" onclick="toggleFavs()" title="Collapse favorites">Favorites ▾</button>`+S.favorites.map(f=>`
     <div class="fav" data-fav="${f.id}" onclick="goFav('${f.id}')" title="${esc(f.label)} · drag to reorder">
-      <div class="thumb" style="${L&&L.kind==='fav'&&L.id===f.id?'border:2px solid var(--live)':''}">${slideHTML(f.text,styledTheme(theme(f.theme),f.style),{ref:f.ref,media:findMedia(S,f.media)})}</div>
+      <div class="thumb" style="${favIsLive(f)?'border:2px solid var(--live)':''}">${favThumb(f)}</div>
       <span class="cap">${esc(f.label||'Favorite')}</span>
       <button class="x" onclick="event.stopPropagation();removeFav('${f.id}')" title="Remove">✕</button>
-    </div>`).join('')+`<button class="addfav" onclick="pinFav()">＋<br>Pin selected</button>`);
+    </div>`).join('')+`<button class="addfav" onclick="pinMenu(event)" title="Pin the selected slide, or the whole song / item">＋<br>Pin</button>`);
   wireFavDrag(box);
 }
 // drag favorites (or the chips in the collapsed bar) to reorder them
@@ -903,7 +938,7 @@ function renderSongs(){
     <div class="song" ondblclick="addSong('${s.id}')" title="Double-click to add to the service">
       <div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${hl(s.title,q)}</div>
       ${snip?`<div class="snip">${hl(snip,q)}</div>`:''}
-      <div class="acts"><button class="btn sm primary" onclick="addSong('${s.id}')">Add to service</button><button class="btn sm" onclick="openSong('${s.id}')">Edit</button></div>
+      <div class="acts"><button class="btn sm primary" onclick="addSong('${s.id}')">Add to service</button><button class="btn sm" onclick="openSong('${s.id}')">Edit</button><button class="btn sm" onclick="pinSongFav('${s.id}')" title="Pin the whole song to favourites">★</button></div>
     </div>`).join(''):`<div class="empty">No songs match “${esc(q)}”.</div>`;
 }
 function liveOpts(s){return{hideText:!S.layers.text,black:S.layers.black,ref:s&&s.ref}}
@@ -1308,14 +1343,19 @@ function syncFavs(){
   if(ui.favDirty){const f=S.favorites.find(x=>x.id===ui.favDirty),r=f&&f.src&&findSlideById(f.src);ui.favDirty=null;
     if(r){r.sl.text=f.text;r.sl.ref=f.ref;r.sl.media=cp(f.media);r.sl.style=cp(f.style);if(f.theme&&f.theme!==r.it.theme)r.sl.theme=f.theme;else delete r.sl.theme;
       ['media','style','ref'].forEach(k=>{if(r.sl[k]===undefined)delete r.sl[k]})}}
+  // whole-item favourites: edits made while one is open are kept; songs follow the song library
+  if(S.temp&&S.temp.favId){const f=fav(S.temp.favId);if(f&&f.item){const c=cp(S.temp);delete c.id;delete c.favId;if(JSON.stringify(c)!==JSON.stringify(f.item))f.item=c}}
+  S.favorites.forEach(f=>{if(f.kind!=='item'||!f.item||f.item.type!=='song')return;const s=S.songs.find(x=>x.id===f.item.songId);if(!s)return;
+    const arr=songArr(s,f.item.arr)?f.item.arr:'',ns=songSlides(s,arr),sig=a=>JSON.stringify(a.map(x=>[x.label,x.text]));
+    if(sig(ns)!==sig(f.item.slides||[])){f.item.slides=ns;f.item.arr=arr}if(f.label===f.item.title&&s.title!==f.item.title)f.label=s.title;f.item.title=s.title});
   // favorites pinned before linking existed: link once to a slide with the same text, if there is one
-  S.favorites.forEach(f=>{if(f.src||f.linkTried||!String(f.text||'').trim())return;f.linkTried=1;
+  S.favorites.forEach(f=>{if(f.kind==='item'||f.src||f.linkTried||!String(f.text||'').trim())return;f.linkTried=1;
     for(const it of S.items){const sl=it.slides.find(x=>x.text===f.text);if(sl){f.src=sl.id;break}}});
-  S.favorites.forEach(f=>{const r=f.src&&findSlideById(f.src);if(!r)return;
+  S.favorites.forEach(f=>{const r=f.kind!=='item'&&f.src&&findSlideById(f.src);if(!r)return;
     f.text=r.sl.text;f.ref=r.sl.ref;f.media=cp(r.sl.media);f.style=cp(r.sl.style);f.theme=r.sl.theme||r.it.theme;
     ['media','style','ref'].forEach(k=>{if(f[k]===undefined)delete f[k]})});
 }
-function removeFav(id){S.favorites=S.favorites.filter(f=>f.id!==id);if(S.live&&S.live.kind==='fav'&&S.live.id===id)S.live=null;if(ui.pick&&ui.pick.id===id)ui.pick=null;commit()}
+function removeFav(id){S.favorites=S.favorites.filter(f=>f.id!==id);if(S.temp&&S.temp.favId===id)delete S.temp.favId;if(S.live&&S.live.kind==='fav'&&S.live.id===id)S.live=null;if(ui.pick&&ui.pick.id===id)ui.pick=null;commit()}
 
 /* ---------- songs ---------- */
 const SECTION=/^\[?\s*((verse|chorus|pre-?chorus|bridge|tag|intro|outro|ending|refrain|interlude|vamp|coda)\b[^\]]*?)\s*\]?:?\s*$/i;
@@ -1651,7 +1691,7 @@ async function scriptureAdd(live){
   S.items.push(it);ui.open=it.id;commit();toast('Added '+it.title)
 }
 function tempToService(){
-  const t=item('temp');if(!t)return;const it=JSON.parse(JSON.stringify(t));it.id='i'+uid();it.slides.forEach(x=>x.id=uid());
+  const t=item('temp');if(!t)return;const it=JSON.parse(JSON.stringify(t));it.id='i'+uid();delete it.favId;it.slides.forEach(x=>x.id=uid());
   S.items.push(it);if(S.live&&S.live.itemId==='temp')S.live.itemId=it.id;S.temp=null;ui.open=it.id;commit();toast('Added '+it.title+' to the service');
 }
 async function retranslate(tr){
@@ -1737,11 +1777,11 @@ function nextSunday(){const d=new Date();d.setDate(d.getDate()+(7-d.getDay())%7)
 function fmtDate(d){if(!d)return '';const x=new Date(d+'T12:00');return x.toLocaleDateString(undefined,{weekday:'short',year:'numeric',month:'short',day:'numeric'})}
 function renderSvcHeader(){const c=curSvc();if(!c)return;const sc=S.current==='scratch';
   if(document.activeElement!==$('sv_name'))$('sv_name').value=c.name||'';
-  $('sv_name').placeholder=sc?'New service (not saved)':'Service name';$('sv_save').style.display=sc?'':'none'}
+  $('sv_name').placeholder=sc?'New service':'Service name'}
 // keep the blank starting service: it joins All services and stays open
 function saveScratch(){
   const c=S.scratch;if(!c)return;const open=S.current==='scratch';
-  const sv={id:'sv'+uid(),name:(c.name||'').trim()||'New Service',date:nextSunday(),created:Date.now(),items:open?S.items:c.items};
+  const sv={id:'sv'+uid(),name:(c.name||'').trim()||('Service '+fmtDate(nextSunday())),date:nextSunday(),created:Date.now(),items:open?S.items:c.items};
   S.services.push(sv);S.scratch={id:'scratch',name:'',date:nextSunday(),items:[]};
   if(open){S.current=sv.id;S.items=sv.items}
   commit();if($('svModal').classList.contains('show'))renderServices();toast('Saved “'+sv.name+'” to All services');
@@ -1752,9 +1792,9 @@ function closeServices(){$('svModal').classList.remove('show')}
 function renderServices(){
   const list=S.services,sc=S.scratch,scOpen=S.current==='scratch';
   const scRow=sc&&(scOpen||sc.items.length)?`<div class="svrow ${scOpen?'cur':''}"><div class="svtop">
-      <div class="svrename" style="display:flex;align-items:center;color:var(--muted)">${esc(sc.name||'New service')} &nbsp;<span class="hint">(not saved)</span></div>
-      ${scOpen?'<span class="curtag">OPEN</span>':`<button class="btn sm primary" onclick="openService('scratch')">Open</button>`}
-      <button class="btn sm" onclick="saveScratch()">Save</button></div>
+      <input class="svrename" id="sv_scname" value="${esc(sc.name||'')}" placeholder="Name this service, then Save" title="Name for this service" oninput="S.scratch.name=this.value;clearTimeout(ui.rnT);ui.rnT=setTimeout(commit,250)" onkeydown="if(event.key==='Enter')saveScratch()">
+      ${scOpen?'<span class="curtag">OPEN</span>':`<button class="btn sm" onclick="openService('scratch')">Open</button>`}
+      <button class="btn sm primary" onclick="saveScratch()">Save</button></div>
     <div class="d">Started when the app opened · ${sc.items.length} item${sc.items.length===1?'':'s'}</div></div>`:'';
   // name, tag and buttons share one line; the date sits underneath
   $('svList').innerHTML=scRow+list.map(sv=>`<div class="svrow ${sv.id===S.current?'cur':''} ${sv.id===ui.svNew?'new':''}">
@@ -1906,6 +1946,7 @@ function mediaMenu(e,id){
   c.innerHTML=`<button onclick="hideCtx();startRenameMedia('${id}')">✎&nbsp; Rename<span class="hint" style="margin-left:auto;padding-left:16px">F2</span></button>
     <button onclick="hideCtx();mediaLive('${id}')">▶&nbsp; Show live</button>
     <button onclick="hideCtx();mediaToService('${id}',false)">＋&nbsp; Add to service</button>
+    <button onclick="hideCtx();pinMediaFav('${id}')">★&nbsp; Pin to favourites</button>
     <hr><button class="danger" onclick="hideCtx();removeMedia('${id}')">🗑&nbsp; Remove from library</button>`;
   c.classList.add('show');const w=c.offsetWidth,h=c.offsetHeight;c.style.left=Math.min(e.clientX,innerWidth-w-8)+'px';c.style.top=Math.min(e.clientY,innerHeight-h-8)+'px';
 }
@@ -2045,6 +2086,7 @@ function itemMenu(e,id){
     ${item(id)&&item(id).type==='song'?`<button onclick="hideCtx();openSong('${item(id).songId}')">♪&nbsp; Edit song in library…</button>`:''}
     ${item(id)&&(item(id).type==='slides'||item(id).type==='media')?`<button onclick="hideCtx();saveToLibrary('${id}')">▤&nbsp; ${item(id).deckId&&deck(item(id).deckId)?'Update in':'Save to'} Slides library</button>`:''}
     ${isTempItem(item(id))?`<button onclick="hideCtx();keepTempMedia('${id}')">🖼&nbsp; Keep in Media library</button>`:''}
+    <button onclick="hideCtx();pinItemFav('${id}')">★&nbsp; Pin to favourites</button>
     <hr><button class="danger" onclick="hideCtx();removeItem('${id}')">🗑&nbsp; Remove from service</button>`;
   c.classList.add('show');
   const w=c.offsetWidth,h=c.offsetHeight;c.style.left=Math.min(e.clientX,innerWidth-w-8)+'px';c.style.top=Math.min(e.clientY,innerHeight-h-8)+'px';
@@ -2466,10 +2508,10 @@ function shortcutsHTML(){
 }
 function aboutHTML(){
   return `<div class="about"><div class="brandprev" style="margin-bottom:16px"><div class="bigicon" style="background:${iconBg(cfg().icon)}">${iconInner(cfg().icon)}</div>
-    <div><h3 style="margin:0">${esc(cfg().appName||'Church Screens')}</h3><div class="sub" style="margin:2px 0 0">Version 1.0 · presentation software for worship services</div></div></div>
+    <div><h3 style="margin:0">${esc(cfg().appName||'Church Screens')}</h3><div class="sub" style="margin:2px 0 0">Version 1.1 · presentation software for worship services</div></div></div>
     <p>Church Screens runs your song lyrics, scripture, announcements, pictures and videos on the screens, and sends lyric and scripture lower thirds to your livestream. The output window goes to your second screen (or to OBS over HDMI); the lower third is a page OBS shows as a Browser Source.</p>
     <h4>Left panel</h4><ul>
-      <li><b>Service</b> – the running order for this service. Drag to reorder, right-click for options, double-click to edit. “All services…” keeps past and future services. Each time the app opens it starts on a blank service; click Save to keep it, or open a saved one.</li>
+      <li><b>Service</b> – the running order for this service. Drag to reorder, right-click for options, double-click to edit. “All services…” keeps past and future services. Each time the app opens it starts on a blank service; to keep it, open <b>All services…</b>, give it a name and click Save. You can also open a saved service from there.</li>
       <li><b>Songs</b> – your song library. Search by title or by words in the lyrics. Import songs from EasyWorship, OpenLP, Quelea, OpenSong, OpenLyrics or text files, and give songs arrangements (verse/chorus order).</li>
       <li><b>Bible</b> – pick a book, chapter and verses with the blocks, type a reference (jn 3:16), or search for words. Show a verse live without adding it, or add it to the service. Translations are imported from CSV files.</li>
       <li><b>Slides</b> – your own reusable slides (announcements, welcome, offering…), with pictures and videos.</li>
@@ -2479,7 +2521,7 @@ function aboutHTML(){
     <h4>Middle</h4><ul>
       <li><b>Live</b> and <b>Next</b> screens, with Prev/Next buttons. The slide grid shows every slide in the open item; click one to send it live.</li>
       <li>While scripture is live, the verse ribbon lets you jump to nearby verses, other chapters or books, or search.</li>
-      <li><b>Favorites</b> along the top are one-click slides (logo, blank…), also on keys 1–9.</li></ul>
+      <li><b>Favorites</b> along the top are one click away (also on keys 1–9). Pin a single slide, or a whole song, slide set or video: use <b>＋ Pin</b>, the ★ button in Songs, or right-click a service item or media. A whole-item favorite plays from its first slide; step through it with the arrow keys, or add it to the service.</li></ul>
     <h4>Right panel</h4><ul>
       <li><b>Slide</b> – the selected slide's text (sent with Update), its picture, and its text style.</li>
       <li><b>Themes</b> – Song, Scripture and Slides themes. Design them in the Theme Editor: fonts, colors, shadow, background picture or motion video, and logos on every slide.</li>

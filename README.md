@@ -1,4 +1,4 @@
-# Church Screens 1.0
+# Church Screens 1.1
 
 Presentation software for worship services: songs, scripture, slides, pictures and videos on the screens, plus a lower third for OBS.
 

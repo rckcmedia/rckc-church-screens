@@ -112,7 +112,9 @@ function runCmd(c){
   const L=state.layers;
   if(c.cmd==='next')step(1);else if(c.cmd==='prev')step(-1);
   else if(c.cmd==='go'){const it=itemOf(c.itemId);if(it&&it.slides[c.idx])goLive(it.id,+c.idx)}
-  else if(c.cmd==='fav'){if((state.favorites||[]).some(f=>f.id===c.id)){state.live={kind:'fav',id:c.id};state.liveSeq=((state.liveSeq||0)+1)%1e9;L.text=true;L.black=false}}
+  else if(c.cmd==='fav'){const f=(state.favorites||[]).find(x=>x.id===c.id);
+    if(f&&f.kind==='item'){if(f.item&&(f.item.slides||[]).length){state.temp={...JSON.parse(JSON.stringify(f.item)),id:'temp',favId:f.id};goLive('temp',0)}}
+    else if(f){state.live={kind:'fav',id:c.id};state.liveSeq=((state.liveSeq||0)+1)%1e9;L.text=true;L.black=false}}
   else if(c.cmd==='text')L.text=!L.text;else if(c.cmd==='black')L.black=!L.black;else if(c.cmd==='lower')L.lower=!L.lower;
   else return false;
   save();push(null);return true;
