@@ -3,18 +3,18 @@
 Presentation software for worship services: songs, scripture, slides, pictures and videos on the screens, plus a lower third for OBS.
 
 ### Content
-	•	**Songs:** a searchable library (by title or lyrics) with verse and chorus sections and arrangements, which set the order the sections play in. Import from EasyWorship, OpenLP, Quelea, OpenSong, OpenLyrics, plain text or CCLI SongSelect files.
-	•	Scripture: Bibles imported from CSV, with a book, chapter and verse picker and keyword search. The scripture panel also has a strip of nearby verses for jumping through a passage.
-	•	Slides: your own slides, with text, pictures or video, kept in a reusable Slides library.
-	•	Media: pictures and videos you can show live, use as slide or theme backgrounds, resize, reposition and rename. You can also drag a file from your computer straight into one service without adding it to the library.
+- **Songs:** a searchable library (by title or lyrics) with verse and chorus sections and arrangements, which set the order the sections play in. Import from EasyWorship, OpenLP, Quelea, OpenSong, OpenLyrics, plain text or CCLI SongSelect files.
+- **Scripture:** Bibles imported from CSV, with a book, chapter and verse picker and keyword search. The scripture panel also has a strip of nearby verses for jumping through a passage.
+- **Slides:** your own slides, with text, pictures or video, kept in a reusable Slides library.
+- **Media:** pictures and videos you can show live, use as slide or theme backgrounds, resize, reposition and rename. You can also drag a file from your computer straight into one service without adding it to the library.
 
 ### Running a service
-	•	The service order runs down the left, the slides of the open item in the middle, and Live and Next previews at the top.
-	•	Services: each launch starts on a blank service; you can name and save services in All services and reopen past ones.
-	•	Favourites: a one-click bar (also on keys 1–9) that holds single slides or whole songs, slide sets and videos.
-	•	Screen controls: Clear Text, Black, Lower Third and scrolling Alerts.
-	•	Video play bar: shows time played, time remaining and total length, with a slider to jump anywhere, plus pause, loop and mute.
-	•	Phone remote: connect by scanning a QR code; it has a PIN and controls Next and Previous, favourites, clearing and black.
+- The service order runs down the left, the slides of the open item in the middle, and Live and Next previews at the top.
+- **Services:** each launch starts on a blank service; you can name and save services in All services and reopen past ones.
+- **Favourites:** a one-click bar (also on keys 1–9) that holds single slides or whole songs, slide sets and videos.
+- **Screen controls:** Clear Text, Black, Lower Third and scrolling Alerts.
+- **Video play bar:** shows time played, time remaining and total length, with a slider to jump anywhere, plus pause, loop and mute.
+- **Phone remote:** connect by scanning a QR code; it has a PIN and controls Next and Previous, favourites, clearing and black.
 
 ### Look and feel
 	•	Themes: separate themes for songs, scripture and slides, with fonts, colours, shadows, logo overlays, and picture or motion-video backgrounds.
