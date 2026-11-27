@@ -17,9 +17,9 @@ Presentation software for worship services: songs, scripture, slides, pictures a
 - **Phone remote:** connect by scanning a QR code; it has a PIN and controls Next and Previous, favourites, clearing and black.
 
 ### Look and feel
-	•	Themes: separate themes for songs, scripture and slides, with fonts, colours, shadows, logo overlays, and picture or motion-video backgrounds.
-	•	Transitions: separate transitions for backgrounds and for text.
-	•	Settings: light or dark mode, your church's name and icon, font import, choosing which screen shows the output, and keyboard shortcuts.
+- **Themes:** separate themes for songs, scripture and slides, with fonts, colours, shadows, logo overlays, and picture or motion-video backgrounds.
+- **Transitions:** separate transitions for backgrounds and for text.
+- **Settings:** light or dark mode, your church's name and icon, font import, choosing which screen shows the output, and keyboard shortcuts.
 
 
 ## Building the Windows installer
