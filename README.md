@@ -50,5 +50,4 @@ On each church PC: Settings → Updates → **Check for updates**, then **Restar
 - Output: http://localhost:3000/output
 - Lower third for OBS (Browser Source): http://localhost:3000/lower
 - Phone remote: see Settings → Remote
-
-Choose which screen shows the output in Settings → Output screen. Keyboard shortcuts and a full guide are in Settings → Shortcuts and About.
+- Choose which screen shows the output in Settings → Output screen. Keyboard shortcuts and a full guide are in Settings → Shortcuts and About.
