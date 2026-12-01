@@ -57,13 +57,15 @@ const $=id=>document.getElementById(id);
 try{PIN=localStorage.getItem('csPin')||''}catch{}
 // the QR code in Settings → Remote carries the PIN after the # so scanning connects straight away
 {const m=location.hash.match(/pin=(\d+)/);if(m){PIN=m[1];try{localStorage.setItem('csPin',PIN)}catch{};history.replaceState(null,'',location.pathname)}}
-async function check(p){try{return (await (await fetch('/api/remote-check?pin='+encodeURIComponent(p))).json()).ok}catch{return false}}
-async function tryPin(){const p=$('pinIn').value.trim();if(await check(p)){PIN=p;try{localStorage.setItem('csPin',p)}catch{};$('pin').classList.remove('show');$('pinErr').textContent=''}else $('pinErr').textContent='That PIN is not right.'}
+let LOCKED=0;   // seconds this phone must wait after too many wrong PINs
+const lockMsg=s=>`Too many wrong tries. Please wait ${Math.ceil(s/60)} minute${Math.ceil(s/60)===1?'':'s'} and try again.`;
+async function check(p){try{const r=await (await fetch('/api/remote-check?pin='+encodeURIComponent(p))).json();LOCKED=r.locked||0;return r.ok}catch{return false}}
+async function tryPin(){const p=$('pinIn').value.trim();if(await check(p)){PIN=p;try{localStorage.setItem('csPin',p)}catch{};$('pin').classList.remove('show');$('pinErr').textContent=''}else $('pinErr').textContent=LOCKED?lockMsg(LOCKED):'That PIN is not right.'}
 $('pinIn').addEventListener('keydown',e=>{if(e.key==='Enter')tryPin()});
 (async()=>{if(!await check(PIN))$('pin').classList.add('show')})();
 async function cmd(c){
   const r=await fetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/json','x-pin':PIN},body:JSON.stringify(c)});
-  if(r.status===401){$('pin').classList.add('show');$('pinErr').textContent='Please enter the PIN again.'}
+  if(r.status===401){let j={};try{j=await r.json()}catch{}$('pin').classList.add('show');$('pinErr').textContent=j.locked?lockMsg(j.locked):'Please enter the PIN again.'}
   if(navigator.vibrate)navigator.vibrate(15);
 }
 function nextOf(){const L=S.live;if(!L||L.kind!=='item')return null;const items=S.items,k=items.findIndex(i=>i.id===L.itemId),it=k>=0?items[k]:(L.itemId==='temp'?S.temp:null);
@@ -71,7 +73,7 @@ function nextOf(){const L=S.live;if(!L||L.kind!=='item')return null;const items=
 function render(){
   setShared(S);const s=liveSlide(S),L=S.layers||{},n=nextOf();
   if(openItem===null&&S.live&&S.live.kind==='item')openItem=S.live.itemId;
-  const thumb=(sl,t,o)=>`<div class="thumb">${sl?slideHTML(sl.text,t,o):''}</div>`;
+  const thumb=(sl,t,o)=>`<div class="thumb">${sl?slideHTML(sl.text,t,{...o,html:sl.html}):''}</div>`;
   $('app').innerHTML=`
     <div class="top"><span class="dot ${s&&!L.black?'on':''}"></span><div class="title">${s?esc(s.item?s.item.title:s.label||'Favorite'):'Nothing live'}</div></div>
     <div class="mons"><div class="mon l"><div class="lbl live">LIVE</div>${thumb(s,s&&s.theme,{media:s&&s.media,ref:s&&s.ref,hideText:!L.text,black:L.black})}</div>
@@ -80,7 +82,7 @@ function render(){
     <div class="tg"><button class="w ${!L.text?'on':''}" onclick="cmd({cmd:'text'})">${L.text?'Clear text':'Text hidden'}</button>
       <button class="r ${L.black?'on':''}" onclick="cmd({cmd:'black'})">Black</button>
       <button class="b ${L.lower?'on':''}" onclick="cmd({cmd:'lower'})">Lower third</button></div>
-    ${(S.favorites||[]).length?`<h3>Favorites</h3><div class="favs">${S.favorites.map(f=>`<button class="${S.live&&S.live.kind==='fav'&&S.live.id===f.id?'live':''}" onclick="cmd({cmd:'fav',id:'${f.id}'})">${esc(f.label||'Favorite')}</button>`).join('')}</div>`:''}
+    ${(S.favorites||[]).length?`<h3>Favorites</h3><div class="favs">${S.favorites.map(f=>`<button class="${S.live&&((S.live.kind==='fav'&&S.live.id===f.id)||(S.live.itemId==='temp'&&S.temp&&S.temp.favId===f.id))?'live':''}" onclick="cmd({cmd:'fav',id:'${f.id}'})">${esc(f.label||'Favorite')}</button>`).join('')}</div>`:''}
     <h3>Service</h3>
     ${(S.items||[]).map(it=>{const li=S.live&&S.live.kind==='item'&&S.live.itemId===it.id;return `<div class="item ${openItem===it.id?'open':''} ${li?'liveitem':''}">
       <button onclick="openItem=openItem==='${it.id}'?'':'${it.id}';render()"><span>${esc(it.title||'Untitled')}</span><i>${it.slides.length}</i></button>

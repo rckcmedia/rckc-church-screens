@@ -268,6 +268,25 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
 .fndrop{margin-top:10px;border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--muted);font-size:13px}.fndrop.on{border-color:var(--accent);color:var(--text)}
 .fav .thumb{position:relative}
 .favkind{position:absolute;left:4px;top:4px;z-index:9;font:700 10px/1 Inter,'Segoe UI',sans-serif;color:#fff;background:rgba(0,0,0,.65);border-radius:4px;padding:3px 5px;pointer-events:none}
+.rte{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel2)}
+.rtebar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:6px;border-bottom:1px solid var(--line);background:var(--panel)}
+.rtb{min-width:30px;height:30px;padding:0 6px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--text);font:600 14px/1 Inter,'Segoe UI',sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;position:relative}
+.rtb:hover{background:var(--chip)}.rtb.on{background:color-mix(in srgb,var(--accent) 22%,transparent);border-color:var(--accent);color:var(--text)}
+.rtb small{font-size:9px;margin-left:1px}
+.rtefont{height:30px;min-width:0;flex:1 1 0;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:0 6px;font-size:13px}
+.rtesize{display:flex;align-items:center;border:1px solid var(--line);border-radius:6px;height:30px}
+.rtesize .rtb{height:28px;min-width:30px;font-size:12px}
+.rtesize input{width:42px;height:28px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);background:transparent;color:var(--text);text-align:center;font:600 13px Inter,sans-serif;-moz-appearance:textfield}
+.rtesize input::-webkit-inner-spin-button{-webkit-appearance:none}
+.rtebreak{flex-basis:100%;height:0}
+.rtesep{width:1px;height:20px;background:var(--line);margin:0 3px}
+.rtecolor span{font-weight:800;border-bottom:4px solid #fff;line-height:16px;padding:0 3px}
+.rtecolor input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.rtemode{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--muted);padding:5px 10px;border-bottom:1px solid var(--line)}
+.rtemode.sel{color:var(--text);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.rtebox{min-height:190px;max-height:55vh;overflow:auto;resize:vertical;padding:14px 16px;font-size:17px;line-height:1.45;outline:none;white-space:pre-wrap;word-wrap:break-word}
+.rtebox:focus{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 55%,transparent)}
+.rtebox b{font-weight:800}
 .mcard .mren{height:24px;font-size:12px;padding:0 6px;width:100%}
 #svUploads:not(:empty){display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
 #svUploads .upl{width:auto}
@@ -732,7 +751,7 @@ function getPoster(url){
   }
   return null;
 }
-new EventSource('/events').onmessage=e=>{ const m=JSON.parse(e.data); if(m.from===ME&&S)return; const first=!S; S=m.state; setShared(S); relink(); if(migrateThemes())commit(); if(!ui.open&&S.items[0])ui.open=S.items[0].id; render(); if(first){loadBibles();U.last=usnap()}else if(m.from===null&&!U.burst)U.last=usnap(); };
+new EventSource('/events').onmessage=e=>{ const m=JSON.parse(e.data); if(m.from===ME&&S)return; const first=!S; S=m.state; setShared(S); relink(); if(migrateThemes())commit(); if(!ui.open&&S.items[0])ui.open=S.items[0].id; render(); if(first){loadBibles();U.last=usnap();showNotice()}else if(m.from===null&&!U.burst)U.last=usnap(); };
 fetch('/api/info').then(r=>r.json()).then(j=>{info=j;if(ui.rtab==='lower')renderInsp(true)});
 
 /* ---------- helpers ---------- */
@@ -769,9 +788,9 @@ const favIsLive=f=>{const L=S.live;return !!L&&((L.kind==='fav'&&L.id===f.id)||(
 function playFavItem(f){if(!f.item||!(f.item.slides||[]).length){toast('This favourite has no slides');return}
   const it=JSON.parse(JSON.stringify(f.item));it.id='temp';it.favId=f.id;S.temp=it;ui.open='temp';goItem('temp',0)}
 function favThumb(f){
-  if(f.kind!=='item')return slideHTML(f.text,styledTheme(theme(f.theme),f.style),{ref:f.ref,media:findMedia(S,f.media)});
+  if(f.kind!=='item')return slideHTML(f.text,styledTheme(theme(f.theme),f.style),{ref:f.ref,media:findMedia(S,f.media),html:f.html});
   const it=f.item||{slides:[]},sl=it.slides[0]||{},n=it.slides.length;
-  return slideHTML(sl.text||'',styledTheme(theme(sl.theme||it.theme),sl.style),{ref:sl.ref,media:findMedia(S,sl.media)})+`<span class="favkind" title="Whole ${it.type==='song'?'song':it.type==='media'?'media item':'item'}: ${n} slide${n===1?'':'s'}">${it.type==='song'?'♪':it.type==='media'?'▶':'▤'} ${n}</span>`;
+  return slideHTML(sl.text||'',styledTheme(theme(sl.theme||it.theme),sl.style),{ref:sl.ref,media:findMedia(S,sl.media),html:sl.html})+`<span class="favkind" title="Whole ${it.type==='song'?'song':it.type==='media'?'media item':'item'}: ${n} slide${n===1?'':'s'}">${it.type==='song'?'♪':it.type==='media'?'▶':'▤'} ${n}</span>`;
 }
 // pin a whole service item (or the open temporary item) as one favourite
 function pinItemFav(id){
@@ -803,10 +822,12 @@ function pickedSlide(){
   if(p.kind==='fav'){const f=fav(p.id);return f?{obj:f,themeId:f.theme,isFav:true}:null}
   const it=item(p.itemId);const s=it&&it.slides[p.idx];return s?{obj:s,item:it,themeId:s.theme||it.theme}:null;
 }
-function toast(m,action){const t=$('toast');t.innerHTML=esc(m);t.classList.toggle('act',!!action);
+function toast(m,action,ms){const t=$('toast');t.innerHTML=esc(m);t.classList.toggle('act',!!action);
   if(action){const b=document.createElement('button');b.textContent=action.label;b.onclick=()=>{t.classList.remove('show','act');action.fn()};t.appendChild(b)}
-  t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show','act'),action?5000:1600)}
-function isTyping(){const a=document.activeElement;return a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=='range'&&a.type!=='color'}
+  t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show','act'),ms||(action?5000:1600))}
+// a one-time message from the app at start-up (e.g. the saved data was restored from a backup); stays until OK is clicked
+async function showNotice(){try{const n=await (await fetch('/api/notice')).json();if(n.text)toast(n.text,{label:'OK',fn:()=>{}},24*3600*1000)}catch{}}
+function isTyping(){const a=document.activeElement;return !!a&&((/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=='range'&&a.type!=='color')||a.isContentEditable)}
 
 /* ---------- live control ---------- */
 function bumpVideo(){S.vctl={seq:((S.vctl&&S.vctl.seq)||0)+1,state:'play',restart:false}}
@@ -952,7 +973,7 @@ function renderStage(){
   if(lbg._k!==bk){lbg._k=bk;lbg.innerHTML=bgHTML(s&&s.theme,s&&s.media,{black,mode:'monitor',noOv:true});ui.vseq=null}
   else{const mel=lbg.querySelector('[data-mel]');if(mel&&s&&s.media){const c=mediaCSS(s.media);if(mel._css!==c){mel._css=c;mel.style.cssText=c}}}
   {const lov=mon.querySelector('.lov'),ot=black||!s?null:s.theme,ok=overlayKey(ot);if(lov._k!==ok){lov._k=ok;lov.innerHTML=ot?overlayHTML(ot,'monitor'):''}else if(ot)restyleOverlays(lov,ot)}
-  setHTML(mon.querySelector('.lfg'),black?'':fgHTML(s.text,s.theme,{hideText:!S.layers.text,ref:s.ref}));
+  setHTML(mon.querySelector('.lfg'),black?'':fgHTML(s.text,s.theme,{hideText:!S.layers.text,ref:s.ref,html:s.html}));
   setHTML(mon.querySelector('.lbd'),(S.layers.black?'<span class="badge red">BLACK</span>':!S.layers.text?'<span class="badge warn">TEXT CLEARED</span>':'')
     +(S.layers.lower?'<span class="badge blue" style="top:auto;bottom:8px">LOWER THIRD ON</span>':''));
   $('liveName').textContent=s?(s.item?s.item.title:s.label):'';
@@ -970,7 +991,7 @@ function renderStage(){
     $('vb_mute').classList.toggle('on',!s.media.mute);$('vb_mute').textContent=s.media.mute?'🔇 Muted':'🔊 Sound';
   }
   const n=nextOf(S.live);
-  if(n){const it=item(n.itemId),sl=it.slides[n.idx];setHTML($('nextMon'),slideHTML(sl.text,sTheme(sl,it),{ref:sl.ref,media:findMedia(S,sl.media)}));$('nextName').textContent=it.title}
+  if(n){const it=item(n.itemId),sl=it.slides[n.idx];setHTML($('nextMon'),slideHTML(sl.text,sTheme(sl,it),{ref:sl.ref,media:findMedia(S,sl.media),html:sl.html}));$('nextName').textContent=it.title}
   else{
     const t=S.live&&S.live.itemId==='temp'&&item('temp'),r=t&&t.scripture&&slideVerses(t.slides[S.live.idx]||{}),vs=r&&B.chap[t.scripture.tr+':'+t.scripture.b+':'+t.scripture.c];
     if(vs&&vs[r[1]]){const v=r[1]+1,sc=t.scripture,ab=trInfo(sc.tr).abbr||'';
@@ -1021,7 +1042,7 @@ function renderGrid(){
     <div class="grid">${it.slides.map((s,i)=>{
       const live=L&&L.kind==='item'&&L.itemId===it.id&&L.idx===i, picked=P&&P.kind==='item'&&P.itemId===it.id&&P.idx===i;
       return `<div class="card ${live?'live':''} ${picked?'picked':''}" onclick="goItem('${it.id}',${i})">
-        ${thumb(s.text,sTheme(s,it),{ref:s.ref,media:findMedia(S,s.media)})}
+        ${thumb(s.text,sTheme(s,it),{ref:s.ref,media:findMedia(S,s.media),html:s.html})}
         <div class="meta"><span class="num">${i+1}</span>${s.label?`<span class="lab">${esc(s.label)}</span>`:''}${live?'<span style="margin-left:auto;color:var(--live);font-weight:700">● LIVE</span>':''}</div></div>`}).join('')}
       ${it.type==='slides'?`<div><div class="addcard" onclick="addSlide()">＋ Add slide</div></div>`:''}
     </div>`);
@@ -1037,7 +1058,7 @@ function renderInsp(force){
   if(ui.rzDrag&&!force)return;
   if(!force){
     const a=document.activeElement;
-    if($('insp').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return; // don't redraw controls while they're in use (incl. sliders)
+    if($('insp').contains(a)&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable))return; // don't redraw controls while they're in use (incl. sliders)
     if(ui.rtab==='trans')return;
   }
   if(ui.rtab==='slide')inspSlide();else if(ui.rtab==='theme')inspTheme();else if(ui.rtab==='trans')inspTrans();else inspLower();
@@ -1061,15 +1082,16 @@ function inspSlide(){
         :`<div class="field"><label>Picture or video</label><div class="hint" style="color:var(--live);margin-bottom:8px">This media was removed from the library.</div><div class="row"><button class="btn sm grow" onclick="openPick({kind:'slide',owner:'insp'})">Change…</button><button class="btn sm danger" onclick="clearSlideMedia('insp')">Remove</button></div></div>`;
       return p.item&&(p.item.type==='song'||p.item.type==='scripture')?'':`<div class="field"><label>Picture or video</label><button class="btn sm" onclick="openPick({kind:'slide',owner:'insp'})">🖼 Add picture or video…</button></div>`})()}
     ${p.isFav||p.item.type!=='song'?`<div class="field"><label>${p.isFav?'Name':'Label'}</label><input class="inp" value="${esc(s.label||'')}" oninput="editSlide('label',this.value)" placeholder="${p.isFav?'e.g. Logo':'e.g. Point 1'}"></div>`:`<div class="field"><label>Section</label><div class="hint">${esc(s.label||'—')}</div></div>`}
-    <div class="field"><label>${s.media?'Text over the media (optional)':'Text'}${p.item&&p.item.type==='song'?tip('Changes here affect this service only. Use “Edit song” to change the song for every service.'):''}</label><textarea class="inp" id="txtEdit" oninput="txtDraft(this.value)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();txtUpdate()}">${esc(draftOf(s))}</textarea>
-      <div class="row" style="margin-top:8px;gap:8px"><button class="btn primary grow" id="txtUpd" onclick="txtUpdate()" ${draftOf(s)!==s.text?'':'disabled'}>Update</button><button class="btn" id="txtCan" onclick="txtCancel()" ${draftOf(s)!==s.text?'':'disabled'}>Cancel</button><span class="hint" id="txtHint" style="flex:none;width:118px;text-align:right;white-space:nowrap">${draftOf(s)!==s.text?'Not on screen yet':'Ctrl+Enter to update'}</span></div></div>
+    <div class="field"><label>${s.media?'Text over the media (optional)':'Text'}${p.item&&p.item.type==='song'?tip('Changes here affect this service only. Use “Edit song” to change the song for every service.'):''}</label>
+      ${rteHTML(s,eff)}
+      <div class="row" style="margin-top:8px;gap:8px"><button class="btn primary grow" id="txtUpd" onclick="txtUpdate()" ${txtDirty()?'':'disabled'}>Update</button><button class="btn" id="txtCan" onclick="txtCancel()" ${txtDirty()?'':'disabled'}>Cancel</button><span class="hint" id="txtHint" style="flex:none;width:118px;text-align:right;white-space:nowrap">${txtDirty()?'Not on screen yet':'Ctrl+Enter to update'}</span></div></div>
     ${s.ref!==undefined?`<div class="field"><label>Reference line</label><input class="inp" value="${esc(s.ref||'')}" oninput="editSlide('ref',this.value)" placeholder="Leave empty to hide"></div>`:''}
     <div class="field"><label>Theme for this slide</label><select class="inp" onchange="editSlide('theme',this.value||undefined);renderInsp(true)">
       ${p.isFav?'':`<option value="">Same as item (${esc(theme(p.item.theme).name)})</option>`}
       ${themeOpts(p.isFav?'slides':catOf(p.item.type),s.theme)}</select></div>
     <hr class="sep">
-    <div class="section-h" style="display:flex;align-items:center">Text style${tip('Changes the look of this slide only. The theme itself isn’t changed.')}${custom?'<span class="custom">CUSTOM</span>':''}</div>
-    ${textControls(eff,'st','renderInsp(true)')}
+    <div class="section-h" style="display:flex;align-items:center">More text style${tip('Changes the look of this slide only. The theme itself isn’t changed. Font, size, bold, italic, underline, colour and alignment are in the toolbar above the text.')}${custom?'<span class="custom">CUSTOM</span>':''}</div>
+    ${textControls(eff,'st','renderInsp(true)',true)}
     ${p.item&&p.item.type==='scripture'?scriptureControls(eff,'st','renderInsp(true)'):''}
     ${p.item?`<button class="btn primary big" style="margin-top:4px" onmousedown="document.activeElement&&document.activeElement.blur()" onclick="stAll()">Apply Style to All Slides in Item</button>`:''}
     ${custom?`<button class="btn sm" style="margin-top:8px" onclick="stReset()">↺ Back to theme style</button>`:''}
@@ -1083,17 +1105,95 @@ function inspSlide(){
     </div>`;
   wire($('insp'),()=>renderInsp(true));rzWireNums($('insp'));
   if($('rzSmall'))rzMount($('rzSmall'),{owner:'insp'});
+  ui.rteRange=null;ui.rteEff=eff;rteState();
 }
 function editSlide(k,v){const p=pickedSlide();if(!p)return;if(v===undefined)delete p.obj[k];else p.obj[k]=v;markFav();commit()}
 // Slide text is edited as a draft (one per slide) and only goes to the slide, and the screen, on Update
 ui.drafts={};
 const draftKey=()=>JSON.stringify(ui.pick);
-function draftOf(s){const d=ui.drafts[draftKey()];return d!=null?d:s.text}
-function txtDraft(v){const p=pickedSlide();if(!p)return;const k=draftKey();if(v===p.obj.text)delete ui.drafts[k];else ui.drafts[k]=v;
-  const dirty=v!==p.obj.text;$('txtUpd').disabled=!dirty;$('txtCan').disabled=!dirty;$('txtHint').textContent=dirty?'Not on screen yet':'Ctrl+Enter to update'}
-function txtUpdate(){const k=draftKey(),v=ui.drafts[k];if(v==null)return;delete ui.drafts[k];
+// the slide's text as editor markup: its formatted copy if that's still current, otherwise its plain text
+const slideRich=s=>richOK(s.text,s.html)?richClean(s.html):esc(s.text||'').replace(/\n/g,'<br>');
+function draftOf(s){const d=ui.drafts[draftKey()];return d!=null?d:slideRich(s)}
+const txtDirty=()=>ui.drafts[draftKey()]!=null;
+function txtDraft(v){const p=pickedSlide();if(!p)return;const k=draftKey();if(v===slideRich(p.obj))delete ui.drafts[k];else ui.drafts[k]=v;
+  const dirty=txtDirty();$('txtUpd').disabled=!dirty;$('txtCan').disabled=!dirty;$('txtHint').textContent=dirty?'Not on screen yet':'Ctrl+Enter to update'}
+function txtUpdate(){const k=draftKey(),v=ui.drafts[k];if(v==null)return;delete ui.drafts[k];const p=pickedSlide();if(!p)return;
   if(isLivePick())liveBump(); // the live slide transitions to its new text
-  editSlide('text',v);renderInsp(true)}
+  p.obj.text=richText(v);if(/<(b|i|u|span)\b/.test(v))p.obj.html=v;else delete p.obj.html;
+  markFav();commit();renderInsp(true)}
+/* ---------- text box toolbar ----------
+ With text selected, the toolbar styles just that text (it becomes part of the slide's text and goes on
+ screen with Update). With nothing selected it styles the whole slide, like the controls below. */
+function rteHTML(s,t){
+  const box=`font-family:'${esc(t.font||'Segoe UI')}',sans-serif;color:${t.color||'#fff'};background:${t.bg||'#10141c'};text-align:${t.align||'center'};font-weight:${t.weight||600};${t.italic?'font-style:italic;':''}${t.underline?'text-decoration:underline;':''}`;
+  const btn=(id,cmd,lab,title)=>`<button id="${id}" class="rtb" title="${title}" onmousedown="event.preventDefault()" onclick="rteCmd('${cmd}')">${lab}</button>`;
+  const al=a=>`<button class="rtb ${(t.align||'center')===a?'on':''}" title="Align ${a} (whole slide)" onmousedown="event.preventDefault()" onclick="st('align','${a}');renderInsp(true)">${{left:'⯇',center:'≡',right:'⯈'}[a]}</button>`;
+  return `<div class="rte">
+    <div class="rtebar" id="rteBar">
+      <select class="rtefont" id="rteFont" title="Font" onchange="rteFont(this.value)">${fontOptions(t.font)}</select>
+      <div class="rtesize" title="Text size"><button class="rtb" onmousedown="event.preventDefault()" onclick="rteSize(-1)" title="Smaller">A−</button><input id="rteSizeIn" type="number" min="30" max="200" value="${t.size||88}" title="Size of the whole slide's text" onchange="st('size',Math.min(200,Math.max(30,+this.value||88)));renderInsp(true)"><button class="rtb" onmousedown="event.preventDefault()" onclick="rteSize(1)" title="Larger">A+</button></div>
+      ${btn('rteX','clear','T<small>×</small>','Clear formatting')}
+      <span class="rtebreak"></span>
+      ${btn('rteB','bold','<b>B</b>','Bold (Ctrl+B)')}${btn('rteI','italic','<i>I</i>','Italic (Ctrl+I)')}${btn('rteU','underline','<u>U</u>','Underline (Ctrl+U)')}
+      <label class="rtb rtecolor" title="Text colour"><span id="rteSw" style="border-bottom-color:${t.color||'#fff'}">A</span><input type="color" id="rteColor" value="${t.color||'#ffffff'}" oninput="rteColor(this.value)"></label>
+      <span class="rtesep"></span>${al('left')}${al('center')}${al('right')}
+    </div>
+    <div class="rtemode" id="rteMode"></div>
+    <div id="txtEdit" class="rtebox" contenteditable="true" spellcheck="true" style="${box}"
+      oninput="rteChanged()" onpaste="rtePaste(event)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();txtUpdate()}">${draftOf(s)}</div>
+  </div>`;
+}
+const rteEd=()=>$('txtEdit');
+function rteSel(){const ed=rteEd(),r=ui.rteRange;return !!(ed&&r&&!r.collapsed&&ed.contains(r.commonAncestorContainer))}
+function rteRestore(){const ed=rteEd(),r=ui.rteRange;if(!ed||!r)return;ed.focus();const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}
+function rteChanged(){const ed=rteEd();if(ed)txtDraft(richClean(ed.innerHTML))}
+function rteExec(cmd,val){rteRestore();document.execCommand('styleWithCSS',false,false);
+  // the box shows the slide's own weight/italic/underline; hide them for a moment so the browser judges
+  // bold / italic / underline by the selected text alone (otherwise semibold text counts as "already bold")
+  const ed=rteEd(),keep=[ed.style.fontWeight,ed.style.fontStyle,ed.style.textDecoration];
+  if(/bold|italic|underline/.test(cmd)){ed.style.fontWeight='400';ed.style.fontStyle='normal';ed.style.textDecoration='none'}
+  document.execCommand(cmd,false,val);
+  [ed.style.fontWeight,ed.style.fontStyle,ed.style.textDecoration]=keep;
+  const sel=getSelection();if(sel.rangeCount)ui.rteRange=sel.getRangeAt(0).cloneRange();rteChanged();rteState()}
+function rteCmd(cmd){
+  const t=ui.rteEff||{};
+  if(cmd==='clear'){
+    if(rteSel()){rteExec('removeFormat');return}
+    const ed=rteEd();if(ed){ed.innerHTML=esc(richText(richClean(ed.innerHTML))).replace(/\n/g,'<br>');rteChanged();toast('Formatting removed from the text: click Update to show it')}return}
+  if(rteSel()){rteExec(cmd);return}
+  if(cmd==='bold')st('weight',(t.weight||600)>=700?600:800);
+  if(cmd==='italic')st('italic',!t.italic);
+  if(cmd==='underline')st('underline',!t.underline);
+  renderInsp(true);
+}
+function rteFont(v){if(rteSel()){rteExec('fontName',v);return}st('font',v);renderInsp(true)}
+const rteColorWhole=throttle(v=>st('color',v),80);
+function rteColor(v){$('rteSw').style.borderBottomColor=v;if(rteSel()){rteExec('foreColor',v);return}rteColorWhole(v);const ed=rteEd();if(ed)ed.style.color=v}
+function rteSize(dir){
+  if(rteSel()){rteExec('fontSize','7');const ed=rteEd();
+    const made=[];
+    ed.querySelectorAll('font[size="7"]').forEach(f=>{const sp=document.createElement('span');sp.style.fontSize=(dir>0?1.2:0.84)+'em';
+      if(f.getAttribute('color'))sp.style.color=f.getAttribute('color');if(f.getAttribute('face'))sp.style.fontFamily=f.getAttribute('face');
+      while(f.firstChild)sp.appendChild(f.firstChild);f.replaceWith(sp);made.push(sp)});
+    if(made.length){const r=document.createRange();r.setStartBefore(made[0]);r.setEndAfter(made[made.length-1]);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);ui.rteRange=r.cloneRange()}   // keep the text selected
+    rteChanged();rteState();return}
+  const t=ui.rteEff||{};st('size',Math.min(200,Math.max(30,(t.size||88)+dir*6)));renderInsp(true);
+}
+function rtePaste(e){e.preventDefault();document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text/plain'))}
+// toolbar state: what the next click will change, and which of B / I / U are on
+function rteState(){
+  const m=$('rteMode');if(!m)return;const sel=rteSel(),t=ui.rteEff||{};
+  m.innerHTML=sel?'<b>Selected text only</b> · shows after Update':'Whole slide · select text to style just part';
+  m.classList.toggle('sel',sel);
+  const on=(id,v)=>{const b=$(id);if(b)b.classList.toggle('on',!!v)};
+  if(sel){const ed=rteEd(),keep=[ed.style.fontWeight,ed.style.fontStyle,ed.style.textDecoration];ed.style.fontWeight='400';ed.style.fontStyle='normal';ed.style.textDecoration='none';
+    on('rteB',document.queryCommandState('bold'));on('rteI',document.queryCommandState('italic'));on('rteU',document.queryCommandState('underline'));
+    [ed.style.fontWeight,ed.style.fontStyle,ed.style.textDecoration]=keep}
+  else{on('rteB',(t.weight||600)>=700);on('rteI',t.italic);on('rteU',t.underline)}
+}
+document.addEventListener('selectionchange',()=>{const ed=rteEd(),sel=getSelection();if(ed&&sel.rangeCount&&ed.contains(sel.anchorNode)){ui.rteRange=sel.getRangeAt(0).cloneRange();rteState()}});
+// clicking anywhere other than the text box or its toolbar forgets the selection, so the toolbar goes back to the whole slide
+document.addEventListener('mousedown',e=>{if(!ui.rteRange)return;const ed=rteEd(),bar=$('rteBar');if(ed&&(ed.contains(e.target)||(bar&&bar.contains(e.target))))return;ui.rteRange=null;rteState()},true);
 function isLivePick(){const L=S.live,P=ui.pick;if(!L||!P)return false;return P.kind==='fav'?L.kind==='fav'&&L.id===P.id:L.kind==='item'&&L.itemId===P.itemId&&L.idx===P.idx}
 function txtCancel(){delete ui.drafts[draftKey()];renderInsp(true)}
 
@@ -1126,12 +1226,14 @@ function scriptureControls(t,fn,re){
     <div class="field"><label>Reference color</label>${color(t.refColor||t.color||'#ffffff',`v=>${fn}('refColor',v)`)}</div></div>
     ${t.numColor||t.refColor?`<button class="btn sm" style="margin-bottom:12px" onclick="${fn}('numColor','');${fn}('refColor','');${re}">↺ Same as text color</button>`:''}`;
 }
-function textControls(t,fn,re){
-  return `<div class="field"><label>Font</label><select class="inp" onchange="${fn}('font',this.value)">${fontOptions(t.font)}</select></div>
-    <div class="two"><div class="field"><label>Size</label>${rng(t.size,30,200,2,`v=>${fn}('size',v)`)}</div><div class="field"><label>Weight</label>${seg([[400,'Reg'],[600,'Semi'],[800,'Bold']],t.weight,`v=>${fn}('weight',+v)`)}</div></div>
+// inToolbar: the Slide tab's text box toolbar already has font, size, colour and alignment, so they're left out here
+function textControls(t,fn,re,inToolbar){
+  return `${inToolbar?'':`<div class="field"><label>Font</label><select class="inp" onchange="${fn}('font',this.value)">${fontOptions(t.font)}</select></div>`}
+    ${inToolbar?`<div class="field"><label>Weight</label>${seg([[400,'Regular'],[600,'Semibold'],[800,'Bold']],t.weight,`v=>${fn}('weight',+v)`)}</div>`
+      :`<div class="two"><div class="field"><label>Size</label>${rng(t.size,30,200,2,`v=>${fn}('size',v)`)}</div><div class="field"><label>Weight</label>${seg([[400,'Reg'],[600,'Semi'],[800,'Bold']],t.weight,`v=>${fn}('weight',+v)`)}</div></div>`}
     <div class="field"><label>Line spacing</label>${rng(t.lineHeight,0.9,2,0.05,`v=>${fn}('lineHeight',v)`)}</div>
-    <div class="field"><label>Text color</label>${color(t.color,`v=>${fn}('color',v)`)}</div>
-    <div class="field"><label>Horizontal align</label>${seg([['left','Left'],['center','Center'],['right','Right']],t.align,`v=>${fn}('align',v)`)}</div>
+    ${inToolbar?'':`<div class="field"><label>Text color</label>${color(t.color,`v=>${fn}('color',v)`)}</div>
+    <div class="field"><label>Horizontal align</label>${seg([['left','Left'],['center','Center'],['right','Right']],t.align,`v=>${fn}('align',v)`)}</div>`}
     <div class="field"><label>Vertical position</label>${seg([['top','Top'],['middle','Middle'],['bottom','Bottom']],t.valign,`v=>${fn}('valign',v)`)}</div>
     <div class="toggle"><span>Text shadow</span>${sw(t.shadow,`${fn}('shadow',${!t.shadow});${re}`)}</div>
     ${t.shadow?`<div class="shbox">
@@ -1332,7 +1434,7 @@ function deleteSlide(){const p=pickedSlide();if(!p||p.isFav)return;p.item.slides
 function setItemTheme(id){const it=item(ui.open);if(!it)return;const own=it.slides.filter(x=>x.theme&&x.theme!==id).length;
   it.theme=id;it.slides.forEach(x=>delete x.theme);commit();if(own)toast(`“${theme(id).name}” applied to all slides, including ${own} that had their own theme`)}
 function pinFav(){const p=pickedSlide();if(!p||p.isFav){toast('Click a slide first, then pin it');return}
-  S.favorites.push({id:'f'+uid(),src:p.obj.id,label:p.obj.label||p.item.title,text:p.obj.text,ref:p.obj.ref,media:p.obj.media,theme:p.themeId,style:p.obj.style?{...p.obj.style}:undefined});commit();toast('Pinned to favorites')}
+  S.favorites.push({id:'f'+uid(),src:p.obj.id,label:p.obj.label||p.item.title,text:p.obj.text,html:p.obj.html,ref:p.obj.ref,media:p.obj.media,theme:p.themeId,style:p.obj.style?{...p.obj.style}:undefined});commit();toast('Pinned to favorites')}
 // A favorite remembers the slide it was pinned from. Editing that slide updates the favorite;
 // editing the favorite (in the Slide tab) updates the slide too.
 function markFav(){const p=pickedSlide();if(p&&p.isFav)ui.favDirty=p.obj.id}
@@ -1341,7 +1443,7 @@ const cp=o=>o?JSON.parse(JSON.stringify(o)):undefined;
 function syncFavs(){
   if(!S||!S.favorites)return;
   if(ui.favDirty){const f=S.favorites.find(x=>x.id===ui.favDirty),r=f&&f.src&&findSlideById(f.src);ui.favDirty=null;
-    if(r){r.sl.text=f.text;r.sl.ref=f.ref;r.sl.media=cp(f.media);r.sl.style=cp(f.style);if(f.theme&&f.theme!==r.it.theme)r.sl.theme=f.theme;else delete r.sl.theme;
+    if(r){r.sl.text=f.text;if(f.html)r.sl.html=f.html;else delete r.sl.html;r.sl.ref=f.ref;r.sl.media=cp(f.media);r.sl.style=cp(f.style);if(f.theme&&f.theme!==r.it.theme)r.sl.theme=f.theme;else delete r.sl.theme;
       ['media','style','ref'].forEach(k=>{if(r.sl[k]===undefined)delete r.sl[k]})}}
   // whole-item favourites: edits made while one is open are kept; songs follow the song library
   if(S.temp&&S.temp.favId){const f=fav(S.temp.favId);if(f&&f.item){const c=cp(S.temp);delete c.id;delete c.favId;if(JSON.stringify(c)!==JSON.stringify(f.item))f.item=c}}
@@ -1352,7 +1454,7 @@ function syncFavs(){
   S.favorites.forEach(f=>{if(f.kind==='item'||f.src||f.linkTried||!String(f.text||'').trim())return;f.linkTried=1;
     for(const it of S.items){const sl=it.slides.find(x=>x.text===f.text);if(sl){f.src=sl.id;break}}});
   S.favorites.forEach(f=>{const r=f.kind!=='item'&&f.src&&findSlideById(f.src);if(!r)return;
-    f.text=r.sl.text;f.ref=r.sl.ref;f.media=cp(r.sl.media);f.style=cp(r.sl.style);f.theme=r.sl.theme||r.it.theme;
+    f.text=r.sl.text;f.html=r.sl.html;f.ref=r.sl.ref;f.media=cp(r.sl.media);f.style=cp(r.sl.style);f.theme=r.sl.theme||r.it.theme;
     ['media','style','ref'].forEach(k=>{if(f[k]===undefined)delete f[k]})});
 }
 function removeFav(id){S.favorites=S.favorites.filter(f=>f.id!==id);if(S.temp&&S.temp.favId===id)delete S.temp.favId;if(S.live&&S.live.kind==='fav'&&S.live.id===id)S.live=null;if(ui.pick&&ui.pick.id===id)ui.pick=null;commit()}
@@ -2115,7 +2217,7 @@ function renderEditor(){
   const L=S.live,n=it.slides.length;
   $('ed_list').innerHTML=n?it.slides.map((sl,i)=>`<div class="edrow ${L&&L.kind==='item'&&L.itemId===it.id&&L.idx===i?'live':''}" data-i="${i}">
       <div class="num">${i+1}</div>
-      <div><div class="thumb" id="ed_th_${i}">${slideHTML(sl.text,sTheme(sl,it),{ref:sl.ref,media:findMedia(S,sl.media)})}${findMedia(S,sl.media)&&findMedia(S,sl.media).type==='video'?'<span class="mtag">VIDEO</span>':''}</div>
+      <div><div class="thumb" id="ed_th_${i}">${slideHTML(sl.text,sTheme(sl,it),{ref:sl.ref,media:findMedia(S,sl.media),html:sl.html})}${findMedia(S,sl.media)&&findMedia(S,sl.media).type==='video'?'<span class="mtag">VIDEO</span>':''}</div>
         <div class="row" style="margin-top:8px;gap:6px">${sl.media?`<button class="btn sm grow" onclick="openPick({kind:'slide',owner:'editor',idx:${i}})">🖼 Change</button><button class="btn sm" title="Resize &amp; position" onclick="openRz({owner:'editor',idx:${i}})">⤢ Size</button><button class="btn sm danger" title="Remove the media from this slide" onclick="clearSlideMedia('editor',${i})">✕</button>`
           :`<button class="btn sm grow" onclick="openPick({kind:'slide',owner:'editor',idx:${i}})">🖼 Add picture or video</button>`}</div></div>
       <div>
@@ -2172,7 +2274,7 @@ function smReset(){const p=pickedSlide();if(!p||!p.obj.media)return;MEDIA_KEYS.f
 ui.edSize={};
 function edMediaSet(i,k,v){const it=edItem(),sl=it&&it.slides[i];if(!sl||!sl.media)return;sl.media[k]=v;commit();edThumb(i)}
 function edMediaReset(i){const it=edItem(),sl=it&&it.slides[i];if(!sl||!sl.media)return;MEDIA_KEYS.forEach(k=>delete sl.media[k]);commit();renderEditor()}
-function edThumb(i){const it=edItem(),sl=it.slides[i],th=$('ed_th_'+i);if(!th)return;const m=findMedia(S,sl.media);th.innerHTML=slideHTML(sl.text,sTheme(sl,it),{ref:sl.ref,media:m})+(m&&m.type==='video'?'<span class="mtag">VIDEO</span>':'');fitSlides(th)}
+function edThumb(i){const it=edItem(),sl=it.slides[i],th=$('ed_th_'+i);if(!th)return;const m=findMedia(S,sl.media);th.innerHTML=slideHTML(sl.text,sTheme(sl,it),{ref:sl.ref,media:m,html:sl.html})+(m&&m.type==='video'?'<span class="mtag">VIDEO</span>':'');fitSlides(th)}
 function edToggleSize(i){ui.edSize[i]=!ui.edSize[i];renderEditor()}
 
 /* ---------- Slides library ---------- */
@@ -2185,7 +2287,7 @@ function renderDecks(){
   $('deckcount').textContent=q?`${list.length} match${list.length===1?'':'es'}`:`${S.decks.length} saved`;
   const bin='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6m6 5v6m4-6v6"/></svg>';
   setHTML($('decks'),list.length?list.map(d=>{const f=d.slides[0];return `<div class="deck" ondblclick="openDeckEditor('${d.id}')" title="Double-click to edit">
-      <div class="thumb">${f?slideHTML(f.text,sTheme(f,d),{ref:f.ref,media:findMedia(S,f.media)}):''}</div>
+      <div class="thumb">${f?slideHTML(f.text,sTheme(f,d),{ref:f.ref,media:findMedia(S,f.media),html:f.html}):''}</div>
       <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:6px">
         <div class="row" style="gap:4px"><div class="t grow">${hl(d.title||'Untitled',q)}</div><button class="bins" title="Delete from library" onclick="event.stopPropagation();deleteDeck('${d.id}')">${bin}</button></div>
         <div class="hint" style="margin-top:-6px">${d.slides.length} slide${d.slides.length===1?'':'s'} · ${esc(theme(d.theme).name)}</div>
@@ -2341,7 +2443,7 @@ function rzCtx(t){
   let sl,th;
   if(t.owner==='editor'){const it=edItem();sl=it&&it.slides[t.idx];if(!sl)return null;th=sTheme(sl,it)}
   else{const p=pickedSlide();if(!p)return null;sl=p.obj;th=styledTheme(theme(p.themeId),sl.style)}
-  const m=sl.media&&findMedia(S,sl.media);return m&&{m,raw:sl.media,theme:th,text:sl.text,ref:sl.ref};
+  const m=sl.media&&findMedia(S,sl.media);return m&&{m,raw:sl.media,theme:th,text:sl.text,html:sl.html,ref:sl.ref};
 }
 function rzSet(t,patch){const c=rzCtx(t);if(!c)return;Object.assign(c.raw,patch);if(t.owner==='insp')markFav()}
 // frame of the visible picture inside a W×H preview, in px
@@ -2392,7 +2494,7 @@ function rzRefresh(el){
   const c=rzCtx(el._t),stage=el.querySelector('.rzstage'),fr=el.querySelector('.rzframe');
   if(!c){stage.innerHTML='';fr.style.display='none';return}
   const key=JSON.stringify([c.m.id,c.m.url,c.theme.bg,c.theme.bg2,c.theme.bgImage,c.theme.bgVideo,c.text,c.ref,c.theme.font,c.theme.size,c.theme.color]);
-  if(el._k!==key){el._k=key;stage.innerHTML=slideHTML(c.text,c.theme,{media:c.m,ref:c.ref,mode:'thumb'});fitSlides(stage)}
+  if(el._k!==key){el._k=key;stage.innerHTML=slideHTML(c.text,c.theme,{media:c.m,ref:c.ref,mode:'thumb',html:c.html});fitSlides(stage)}
   const mel=stage.querySelector('[data-mel]');if(mel)mel.style.cssText=mediaCSS(c.m);
   const W=el.clientWidth,H=el.clientHeight,f=rzFrame(c.m,W,H);
   let l=f.cx-f.fw/2,tp=f.cy-f.fh/2,r=l+f.fw,b=tp+f.fh;
@@ -2508,7 +2610,7 @@ function shortcutsHTML(){
 }
 function aboutHTML(){
   return `<div class="about"><div class="brandprev" style="margin-bottom:16px"><div class="bigicon" style="background:${iconBg(cfg().icon)}">${iconInner(cfg().icon)}</div>
-    <div><h3 style="margin:0">${esc(cfg().appName||'Church Screens')}</h3><div class="sub" style="margin:2px 0 0">Version 1.1 · presentation software for worship services</div></div></div>
+    <div><h3 style="margin:0">${esc(cfg().appName||'Church Screens')}</h3><div class="sub" style="margin:2px 0 0">Version 1.2 · presentation software for worship services</div></div></div>
     <p>Church Screens runs your song lyrics, scripture, announcements, pictures and videos on the screens, and sends lyric and scripture lower thirds to your livestream. The output window goes to your second screen (or to OBS over HDMI); the lower third is a page OBS shows as a Browser Source.</p>
     <h4>Left panel</h4><ul>
       <li><b>Service</b> – the running order for this service. Drag to reorder, right-click for options, double-click to edit. “All services…” keeps past and future services. Each time the app opens it starts on a blank service; to keep it, open <b>All services…</b>, give it a name and click Save. You can also open a saved service from there.</li>
@@ -2523,7 +2625,7 @@ function aboutHTML(){
       <li>While scripture is live, the verse ribbon lets you jump to nearby verses, other chapters or books, or search.</li>
       <li><b>Favorites</b> along the top are one click away (also on keys 1–9). Pin a single slide, or a whole song, slide set or video: use <b>＋ Pin</b>, the ★ button in Songs, or right-click a service item or media. A whole-item favorite plays from its first slide; step through it with the arrow keys, or add it to the service.</li></ul>
     <h4>Right panel</h4><ul>
-      <li><b>Slide</b> – the selected slide's text (sent with Update), its picture, and its text style.</li>
+      <li><b>Slide</b> – the selected slide's text (sent with Update), its picture, and its text style. The toolbar above the text works like a word processor: select some words to make just them bold, italic, underlined, a different colour, font or size; with nothing selected it changes the whole slide.</li>
       <li><b>Themes</b> – Song, Scripture and Slides themes. Design them in the Theme Editor: fonts, colors, shadow, background picture or motion video, and logos on every slide.</li>
       <li><b>Lower 3rd</b> – the look of the lyrics/scripture bar on the livestream, and the address to paste into OBS.</li>
       <li><b>Transitions</b> – how text and backgrounds change between slides.</li></ul>
@@ -2738,7 +2840,7 @@ async function renderRemote(b){
           <div class="section-h">Or type this address in the phone's browser</div><div class="bigaddr">${esc(addr)}</div>
           <div class="section-h">and enter the PIN</div>
           <div class="row" style="gap:14px"><div class="bigaddr" style="font-size:28px;letter-spacing:.2em">${esc(r.pin||'----')}</div><button class="btn sm" onclick="rmNewPin()">New PIN</button></div>
-          <div class="hint" style="margin-top:6px">Changing the PIN signs out any phone that's connected (scan the new code to reconnect).</div></div></div>
+          <div class="hint" style="margin-top:6px">Changing the PIN signs out any phone that's connected (scan the new code to reconnect). After 5 wrong PINs, a phone has to wait 5 minutes before trying again.</div></div></div>
       <div class="hint" style="margin-top:12px">If it doesn't load, allow Church Screens through Windows Firewall (private networks).</div></div>`
     :'<div class="card"><h4>2. Connect this computer to the network</h4><div class="hint">This computer doesn\'t seem to be on a network, so phones can\'t reach it yet.</div></div>'}`;
 }

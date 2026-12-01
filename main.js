@@ -102,5 +102,5 @@ app.whenReady().then(async()=>{
   screen.on('display-metrics-changed',()=>server.setDisplays(displays()));
   globalShortcut.register('CommandOrControl+Shift+O',()=>{ if(!out) openOutput(); });
 });
-app.on('will-quit',()=>globalShortcut.unregisterAll());
+app.on('will-quit',()=>{globalShortcut.unregisterAll();try{server.flush()}catch{}});   // save any last change before closing
 app.on('window-all-closed',()=>app.quit());

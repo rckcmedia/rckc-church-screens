@@ -62,16 +62,56 @@ function bgHTML(t,media,opts={}){
 }
 // Foreground text layer (transparent). opts: hideText, ref
 // scripture verse numbers (superscript digits) can have their own colour
+/* ---------- formatted slide text ----------
+ A slide's text is always kept as plain text; s.html is an optional formatted copy (bold, italic, underline,
+ colour, font, size) that's used only while it still matches the plain text, so anything that edits the plain
+ text (song editor, item editor…) simply shows it unformatted instead of showing something stale. */
+function richText(h){return String(h||'').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&')}
+const RICH_SIZES={1:.6,2:.8,3:1,4:1.15,5:1.35,6:1.6,7:2};
+// keeps only <b> <i> <u> <br> and <span> with colour / font / relative size; lines from editors (<div>, <p>) become <br>
+function richClean(h){
+  if(typeof document==='undefined')return esc(richText(h)).replace(/\n/g,'<br>');
+  const tp=document.createElement('template');tp.innerHTML=String(h||'');
+  return richWalk(tp.content).replace(/(<br>)+$/,'');
+}
+function richWalk(node){
+  let out='';
+  for(const n of node.childNodes){
+    if(n.nodeType===3){out+=esc(n.nodeValue.replace(/\u00a0/g,' '));continue}
+    if(n.nodeType!==1)continue;
+    const tag=n.tagName;
+    if(tag==='BR'){out+='<br>';continue}
+    if(tag==='DIV'||tag==='P'){let inner=richWalk(n);if(inner==='<br>')inner='';if(out!=='')out+='<br>';out+=inner;continue}
+    let inner=richWalk(n);if(inner==='')continue;
+    const st=n.style||{},css=[];let b=tag==='B'||tag==='STRONG',i=tag==='I'||tag==='EM',u=tag==='U';
+    const col=(n.getAttribute&&n.getAttribute('color'))||st.color,face=(n.getAttribute&&n.getAttribute('face'))||st.fontFamily;
+    if(col&&/^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\))$/i.test(col.trim()))css.push('color:'+col.trim());
+    if(face){const f=face.replace(/["']/g,'').split(',')[0].trim().replace(/[^\w \-]/g,'');if(f)css.push(`font-family:'${f}'`)}
+    let em=null;const fs=n.getAttribute&&n.getAttribute('size');if(tag==='FONT'&&fs&&RICH_SIZES[fs])em=RICH_SIZES[fs];
+    const sz=st.fontSize||'';let m;if((m=/^([\d.]+)em$/.exec(sz)))em=+m[1];else if((m=/^([\d.]+)%$/.exec(sz)))em=+m[1]/100;else if((m=/^([\d.]+)px$/.exec(sz)))em=+m[1]/16;
+    if(em&&em!==1)css.push('font-size:'+Math.min(4,Math.max(.3,em)).toFixed(2).replace(/\.?0+$/,'')+'em');
+    if(/bold|[6-9]00/.test(st.fontWeight||''))b=true;
+    if(st.fontStyle==='italic')i=true;
+    if(/underline/.test(st.textDecoration||st.textDecorationLine||''))u=true;
+    if(css.length)inner=`<span style="${css.join(';')}">${inner}</span>`;
+    if(u)inner=`<u>${inner}</u>`;if(i)inner=`<i>${inner}</i>`;if(b)inner=`<b style="font-weight:800">${inner}</b>`;
+    out+=inner;
+  }
+  return out;
+}
+// the formatted copy, if it still matches the slide's text
+function richOK(text,html){return !!html&&richText(html)===String(text??'')}
 function numSpans(h,t){return t&&t.numColor?h.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g,m=>`<span style="color:${t.numColor}">${m}</span>`):h}
 function fgHTML(text,t,opts={}){
   t=t||{};const u=u1920;
   const jc={top:'flex-start',middle:'center',bottom:'flex-end'}[t.valign||'middle'];
   const show=!opts.hideText&&String(text??'').trim()!=='';
+  const body=richOK(text,opts.html)?richClean(opts.html):esc(text);
   const size=t.size||88, rs=Math.round(size*.5);
   const font=`font-family:'${t.font||'Segoe UI'}',sans-serif;text-align:${t.align||'center'};color:${t.color||'#fff'};`;
   return `<div class="slide fg" style="container-type:inline-size;${FILL}overflow:hidden">
     <div class="bx" style="position:absolute;inset:0;overflow:hidden;display:flex;flex-direction:column;justify-content:${jc};padding:${u(100)} ${u(130)};">
-      <div class="tx" data-size="${size}" style="white-space:pre-wrap;${font}font-weight:${t.weight||600};font-size:${u(size)};line-height:${t.lineHeight||1.25};${t.upper?'text-transform:uppercase;letter-spacing:.02em;':''}${shadowCSS(t)}">${show?numSpans(esc(text),t):''}</div>
+      <div class="tx" data-size="${size}" style="white-space:pre-wrap;${font}font-weight:${t.weight||600};font-size:${u(size)};line-height:${t.lineHeight||1.25};${t.upper?'text-transform:uppercase;letter-spacing:.02em;':''}${t.italic?'font-style:italic;':''}${t.underline?'text-decoration:underline;text-underline-offset:.12em;':''}${shadowCSS(t)}">${show?numSpans(body,t):''}</div>
       ${show&&opts.ref?`<div class="rf" data-size="${rs}" style="margin-top:${u(34)};${font}font-weight:600;font-size:${u(rs)};letter-spacing:.04em;${t.refColor?`color:${t.refColor};`:'opacity:.78;'}${shadowCSS(t,.7)}">${esc(opts.ref)}</div>`:''}
     </div></div>`;
 }
@@ -100,9 +140,9 @@ function findMedia(S,ref){
 function liveSlide(S){
   const L=S.live;if(!L)return null;
   if(L.kind==='media'){const m=findMedia(S,{id:L.id});return m?{text:'',theme:{bg:'#000',bg2:'#000'},label:m.name,media:m}:null}
-  if(L.kind==='fav'){const f=S.favorites.find(x=>x.id===L.id);return f?{text:f.text,ref:f.ref,theme:styledTheme(findTheme(S,f.theme),f.style),label:f.label,media:findMedia(S,f.media)}:null}
+  if(L.kind==='fav'){const f=S.favorites.find(x=>x.id===L.id);return f?{text:f.text,html:f.html,ref:f.ref,theme:styledTheme(findTheme(S,f.theme),f.style),label:f.label,media:findMedia(S,f.media)}:null}
   const it=S.items.find(i=>i.id===L.itemId)||(L.itemId==='temp'&&S.temp)||null;const s=it&&it.slides[L.idx];
-  return s?{text:s.text,ref:s.ref,theme:styledTheme(findTheme(S,s.theme||it.theme),s.style),label:s.label,item:it,media:findMedia(S,s.media)}:null;
+  return s?{text:s.text,html:s.html,ref:s.ref,theme:styledTheme(findTheme(S,s.theme||it.theme),s.style),label:s.label,item:it,media:findMedia(S,s.media)}:null;
 }
 // Key that changes only when the background itself changes (so motion backgrounds keep playing across slides).
 function bgKey(s,black){
@@ -202,7 +242,7 @@ function makeAlert(host,onDone){
     span.textContent=A.text;clearTimeout(hideT);box.style.transform='none';
     if(anim)anim.cancel();
     const W=host.clientWidth,tw=span.offsetWidth,px=(A.speed||170)*k;
-    anim=span.animate([{transform:`translateX(${W}px)`},{transform:`translateX(${-tw}px)`}],{duration:Math.max(1500,(W+tw)/px*1000),iterations:A.repeat>0?A.repeat:Infinity,easing:'linear'});
+    anim=span.animate([{transform:`translateX(${W}px)`},{transform:`translateX(${-tw}px)`}],{duration:Math.max(1500,(W+tw)/px*1000),iterations:A.repeat>0?A.repeat:Infinity,easing:'linear',fill:'forwards'});
     const seq=A.seq;anim.onfinish=()=>{hide();anim=null;cur={on:false};onDone&&onDone(seq)};
   }};
   return api;

@@ -47,7 +47,7 @@ new EventSource('/events?lite=1').onmessage=e=>{
     }
   }
   // text: same slide being edited updates in place; a different slide uses the text transition
-  const html=black?'':fgHTML(s.text,s.theme,{hideText:!L.text,ref:s.ref});
+  const html=black?'':fgHTML(s.text,s.theme,{hideText:!L.text,ref:s.ref,html:s.html});
   if(html===fgHtmlNow)return;fgHtmlNow=html;
   const key=JSON.stringify([S.live,S.liveSeq,black,!!L.text]);
   if(key===fgKeyNow){FG.cur().innerHTML=html;fitSlides(FG.cur());return}

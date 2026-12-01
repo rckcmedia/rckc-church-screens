@@ -30,7 +30,12 @@ exports.setUpdate=o=>{UPD={...UPD,...o,at:Date.now()};if(o.state&&o.state!=='dow
 const liteState=()=>({...state,songs:[],services:[]});
 const msg=(from,lite)=>'data: '+JSON.stringify({from,state:lite?liteState():state})+'\n\n';
 function push(from){let full=null,lite=null;clients.forEach((isLite,r)=>{if(isLite)r.write(lite=lite||msg(from,true));else r.write(full=full||msg(from,false))})}
-function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{fs.writeFileSync(FILE,JSON.stringify(state))}catch(e){console.error(e)}},300)}
+// Saving writes a temporary file first and then swaps it in, so a power cut mid-save can never leave a half-written file.
+function writeState(){const tmp=FILE+'.tmp';fs.writeFileSync(tmp,JSON.stringify(state));fs.renameSync(tmp,FILE)}
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{saveT=null;try{writeState()}catch(e){console.error(e)}},300)}
+// save straight away (used when the app closes, so the last change isn't lost)
+exports.flush=()=>{if(saveT){clearTimeout(saveT);saveT=null;try{writeState()}catch(e){console.error(e)}}};
+let NOTICE='';   // a one-time message for the operator screen (e.g. "your data was restored from a backup")
 // only this computer may change things; other devices (OBS on another PC, the phone remote) can read and use /api/cmd
 const isLocal=req=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 const readBody=req=>new Promise((ok,no)=>{const c=[];req.on('data',d=>c.push(d));req.on('end',()=>ok(Buffer.concat(c)));req.on('error',no)});
@@ -80,13 +85,24 @@ function applyBackup({man,files}){
   for(const f of files){const dest=path.join(fileDir(f.kind),path.basename(f.name));
     if(f.kind==='bible')fs.writeFileSync(dest,f.data);
     else if(f.kind==='media'&&!fs.existsSync(dest)){fs.writeFileSync(dest,f.data);media++}}
-  loadBibles();state=man.state;migrate(state);fs.writeFileSync(FILE,JSON.stringify(state));push(null);
+  loadBibles();state=man.state;migrate(state);writeState();push(null);
   try{exports.onState&&exports.onState(state)}catch{}
   return media;
 }
 
 /* ---------- phone remote ---------- */
 let REMOTE={pin:''};
+// Wrong PIN guesses: after 5 wrong tries a device has to wait 5 minutes, so the 4-digit PIN can't be guessed by trying them all.
+const TRIES={},MAX_TRIES=5,LOCK_MS=5*60*1000;
+const ipOf=req=>String(req.socket.remoteAddress||'');
+function pinLocked(req){const t=TRIES[ipOf(req)];if(!t||!t.until)return 0;const left=t.until-Date.now();if(left>0)return Math.ceil(left/1000);delete TRIES[ipOf(req)];return 0}
+function pinOK(req,pin){
+  if(isLocal(req))return true;
+  if(pinLocked(req))return false;
+  if(REMOTE.pin&&String(pin||'')===REMOTE.pin){delete TRIES[ipOf(req)];return true}
+  const t=TRIES[ipOf(req)]=TRIES[ipOf(req)]||{n:0};if(++t.n>=MAX_TRIES)t.until=Date.now()+LOCK_MS;
+  return false;
+}
 function newPin(){REMOTE.pin=String(Math.floor(1000+Math.random()*9000));try{fs.writeFileSync(path.join(DATA,'remote.json'),JSON.stringify(REMOTE))}catch{}}
 let BOOKS=[];try{BOOKS=eval(fs.readFileSync(path.join(PUB,'bible.js'),'utf8').match(/const BOOKS=(\[[\s\S]*?\]\]);/)[1])}catch{}
 const SUP='⁰¹²³⁴⁵⁶⁷⁸⁹',sup=n=>String(n).split('').map(d=>SUP[d]).join('');
@@ -131,24 +147,49 @@ function cleanTempMedia(){
   for(const m of gone){const f=String(m.url||'').replace(/^\/media\//,'');if(f&&!still.includes('/media/'+f))try{fs.unlinkSync(path.join(MEDIA,path.basename(f)))}catch{}}
   save();
 }
+// Reads the saved data. If the file is missing it's a first run (sample content). If it's there but damaged,
+// it's kept aside and the newest automatic backup is loaded instead, so the library is never silently replaced.
+function loadState(){
+  const read=f=>{const s=JSON.parse(fs.readFileSync(f,'utf8'));if(!s||s.v!==2)throw new Error('not usable');return s};
+  if(!fs.existsSync(FILE)){
+    // a save that was interrupted right before the swap leaves only the temporary file
+    try{const s=read(FILE+'.tmp');fs.renameSync(FILE+'.tmp',FILE);return s}catch{}
+    return defaults();
+  }
+  try{return read(FILE)}catch(e){console.error('saved data could not be read',e)}
+  const kept='presenter-state.damaged-'+Date.now()+'.json';
+  try{fs.renameSync(FILE,path.join(DATA,kept))}catch{}
+  for(const f of autoList()){
+    try{const {man}=parseBackup(fs.readFileSync(path.join(BKDIR,f.name)));
+      NOTICE=`The saved data couldn’t be read, so the automatic backup from ${new Date(f.time).toLocaleString()} was loaded. Anything changed after that may need redoing.`;
+      return man.state}catch{}
+  }
+  NOTICE='The saved data couldn’t be read and no backup was found, so the app started fresh. The damaged file was kept in the data folder as '+kept+'.';
+  return defaults();
+}
 function ips(){return Object.values(os.networkInterfaces()).flat().filter(i=>i&&i.family==='IPv4'&&!i.internal).map(i=>i.address)}
 exports.start=(port,dataDir)=>new Promise(ok=>{
   dataDir=dataDir||path.join(__dirname,'data');DATA=dataDir;
   fs.mkdirSync(dataDir,{recursive:true});
   FILE=path.join(dataDir,'presenter-state.json');MEDIA=path.join(dataDir,'media');fs.mkdirSync(MEDIA,{recursive:true});
-  try{state=JSON.parse(fs.readFileSync(FILE,'utf8'));if(state.v!==2)throw 0}catch{state=defaults()}
+  BKDIR=path.join(dataDir,'backups');fs.mkdirSync(BKDIR,{recursive:true});
+  state=loadState();
   migrate(state);
+  if(NOTICE)try{writeState()}catch(e){console.error(e)}   // save the recovered data straight away
   // every launch starts on a blank, unsaved service (it isn't added to All services unless it's saved)
   state.scratch={id:'scratch',name:'',date:today(),items:[]};state.current='scratch';state.items=state.scratch.items;
   if(state.live&&state.live.kind==='item')state.live=null;
   cleanTempMedia();
   BDIR=path.join(dataDir,'bibles');fs.mkdirSync(BDIR,{recursive:true});loadBibles();
-  BKDIR=path.join(dataDir,'backups');fs.mkdirSync(BKDIR,{recursive:true});
   try{REMOTE=JSON.parse(fs.readFileSync(path.join(dataDir,'remote.json'),'utf8'))}catch{}if(!REMOTE.pin)newPin();
   makeAuto('App started');
   let lastAuto=JSON.stringify(state);setInterval(()=>{const now=JSON.stringify(state);if(now!==lastAuto){lastAuto=now;makeAuto('')}},60*60*1000);
+  // Any unexpected problem with one request is answered with an error instead of stopping the whole server.
   http.createServer((req,res)=>{
-    const url=decodeURIComponent(req.url.split('?')[0]);
+    try{handle(req,res)}catch(e){console.error('request failed',req.url,e);try{if(!res.headersSent)res.statusCode=500;res.end()}catch{}}
+  }).listen(port,'0.0.0.0',ok);
+  function handle(req,res){
+    let url;try{url=decodeURIComponent(req.url.split('?')[0])}catch{res.statusCode=400;return res.end('Bad address')}
     if(url==='/events'){
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Access-Control-Allow-Origin':'*'});
       const isLite=/[?&]lite=1/.test(req.url);res.write(msg(null,isLite));clients.set(res,isLite);req.on('close',()=>clients.delete(res));return;
@@ -178,11 +219,13 @@ exports.start=(port,dataDir)=>new Promise(ok=>{
     if(req.method==='POST'&&url==='/api/output-open'){try{exports.onOpenOutput&&exports.onOpenOutput()}catch{}return json(res,{ok:true})}
     if(url==='/api/remote-info')return json(res,{ips:ips(),port,pin:REMOTE.pin});
     if(req.method==='POST'&&url==='/api/remote-pin'){newPin();return json(res,{ok:true})}
-    if(url==='/api/remote-check')return json(res,{ok:local||Q.get('pin')===REMOTE.pin});
+    if(url==='/api/remote-check'){const ok=pinOK(req,Q.get('pin'));return json(res,{ok,locked:ok?0:pinLocked(req)})}
     if(req.method==='POST'&&url==='/api/cmd'){
-      if(!local&&req.headers['x-pin']!==REMOTE.pin)return json(res,{error:'pin'},401);
-      readBody(req).then(b=>{let c={};try{c=JSON.parse(b.toString()||'{}')}catch{}json(res,{ok:runCmd(c)})});return;
+      if(!pinOK(req,req.headers['x-pin']))return json(res,{error:'pin',locked:pinLocked(req)},401);
+      readBody(req).then(b=>{let c={};try{c=JSON.parse(b.toString()||'{}')}catch{}json(res,{ok:runCmd(c)})})
+        .catch(e=>{console.error('remote command failed',e);json(res,{ok:false},500)});return;
     }
+    if(url==='/api/notice'){const text=local?NOTICE:'';if(local)NOTICE='';return json(res,{text})}
     if(url==='/api/bibles'&&req.method==='GET')return json(res,Object.values(BIBLES).map(b=>({id:b.id,name:b.name,abbr:b.abbr,verses:b.count})));
     if(url==='/api/bibles'&&req.method==='POST'){
       const chunks=[];req.on('data',c=>chunks.push(c));
@@ -214,7 +257,8 @@ exports.start=(port,dataDir)=>new Promise(ok=>{
       const ext=(path.extname(decodeURIComponent(req.headers['x-filename']||'')).toLowerCase().match(/^\.[a-z0-9]{2,5}$/)||['.png'])[0];
       const name=Date.now().toString(36)+Math.random().toString(36).slice(2,6)+ext;
       const ws=fs.createWriteStream(path.join(MEDIA,name));req.pipe(ws);
-      ws.on('finish',()=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({url:'/media/'+name}))});return;
+      ws.on('finish',()=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({url:'/media/'+name}))});
+      ws.on('error',e=>{console.error('upload failed',e);try{fs.unlinkSync(path.join(MEDIA,name))}catch{};json(res,{error:'The file could not be saved (is the disk full?)'},500)});return;
     }
     let file;
     if(url.startsWith('/media/')){
@@ -225,8 +269,8 @@ exports.start=(port,dataDir)=>new Promise(ok=>{
         if(m){const start=m[1]?+m[1]:st.size-(+m[2]),end=m[1]&&m[2]?Math.min(+m[2],st.size-1):st.size-1;
           if(start>=st.size||start<0){res.writeHead(416,{'Content-Range':'bytes */'+st.size});return res.end()}
           res.writeHead(206,{'Content-Type':type,'Content-Range':`bytes ${start}-${end}/${st.size}`,'Accept-Ranges':'bytes','Content-Length':end-start+1,'Cache-Control':'max-age=3600'});
-          fs.createReadStream(file,{start,end}).pipe(res);
-        }else{res.writeHead(200,{'Content-Type':type,'Accept-Ranges':'bytes','Content-Length':st.size,'Cache-Control':'max-age=3600'});fs.createReadStream(file).pipe(res)}
+          fs.createReadStream(file,{start,end}).on('error',()=>res.end()).pipe(res);
+        }else{res.writeHead(200,{'Content-Type':type,'Accept-Ranges':'bytes','Content-Length':st.size,'Cache-Control':'max-age=3600'});fs.createReadStream(file).on('error',()=>res.end()).pipe(res)}
       });
     }
     else if(url==='/'||url==='/operator')file=path.join(PUB,'operator.html');
@@ -238,5 +282,5 @@ exports.start=(port,dataDir)=>new Promise(ok=>{
       if(e){res.statusCode=404;return res.end('Not found')}
       res.writeHead(200,{'Content-Type':TYPES[path.extname(file).toLowerCase()]||'application/octet-stream','Cache-Control':'no-cache','Access-Control-Allow-Origin':'*'});res.end(d);
     });
-  }).listen(port,'0.0.0.0',ok);
+  }
 });
