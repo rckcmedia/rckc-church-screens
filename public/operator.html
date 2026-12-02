@@ -79,7 +79,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .tabs{display:flex;gap:4px;padding:10px 10px 0;border-bottom:1px solid var(--line)}
 .tab{padding:8px 7px;white-space:nowrap;border:0;background:none;color:var(--muted);font-weight:600;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tab.on{color:var(--text);border-color:var(--accent)}
-.scroll{flex:1;overflow:auto;padding:12px;min-height:0}
+.scroll{flex:1;overflow:auto;padding:12px;min-height:0;scrollbar-gutter:stable}/* room for the scrollbar is always kept, so a scrollbar appearing can't change the width (that made the Media tab shake) */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--panel2);cursor:pointer;font-weight:600;white-space:nowrap}
 .btn:hover{border-color:var(--line3)}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn.ghost{background:none}.btn.danger:hover{border-color:var(--live);color:var(--live-text)}.btn.sm{height:26px;padding:0 9px;font-size:12px}
@@ -102,8 +102,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 .search:focus{border-color:var(--accent)}
 .song{position:relative;padding:12px 12px;border-radius:9px;border:1px solid var(--line);margin-bottom:6px;background:var(--panel2);min-height:40px;display:flex;flex-direction:column;justify-content:center}
 .song:hover{border-color:var(--line2)}
-.song .acts{position:absolute;right:8px;top:7px;display:flex;gap:6px}
-.song .t{padding-right:150px}
+.song .acts{position:absolute;right:8px;top:7px;display:flex;gap:6px;opacity:0;pointer-events:none;transition:opacity .12s}
+/* the buttons show only while the pointer is over a song (or a button has keyboard focus) */
+.song:hover .acts,.song:focus-within .acts{opacity:1;pointer-events:auto}
+.song:hover .t,.song:focus-within .t{padding-right:190px}
 .song .t{font-weight:600}.song .a{font-size:11px;color:var(--muted)}
 .song .snip{font-size:12px;color:var(--text2);margin-top:6px;padding-left:8px;border-left:2px solid var(--line2);font-style:italic}
 mark{background:color-mix(in srgb,var(--warn) 30%,transparent);color:var(--warn-text);border-radius:3px;padding:0 1px}
@@ -737,21 +739,45 @@ function scheduleRender(){if(renderQueued)return;renderQueued=true;requestAnimat
 function commit(){ syncFavs(); recordUndo(); clearTimeout(sendT); sendT=setTimeout(()=>fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json','x-client':ME},body:JSON.stringify(S)}),50); scheduleRender(); }
 // Sliders and colour pickers fire many times a second; pass on at most ~12 updates/sec (the last value always lands).
 function throttle(f,ms){let t=0,tm,last;return v=>{last=v;const now=Date.now();clearTimeout(tm);if(now-t>=ms){t=now;f(v)}else tm=setTimeout(()=>{t=Date.now();f(last)},ms-(now-t))}}
-// Still frames for video thumbnails, made once per video.
-const POSTERS={},posterBusy={};
-function getPoster(url){
-  if(POSTERS[url])return POSTERS[url];
+/* ---------- thumbnails ----------
+ Small still pictures for thumbnails: a frame from near the start of a video, or a small copy of a picture.
+ Each is made once and saved by the app (the thumbs folder in the data folder), so after the first time
+ it shows straight away. New ones are made two at a time, so a library full of videos doesn't jam. */
+const POSTERS={},posterBusy={},POSTER_Q=[];let posterRunning=0;
+function getPoster(url,kind='video'){
+  const p=POSTERS[url];if(p)return p==='fail'?null:p;
   if(!posterBusy[url]){posterBusy[url]=1;
-    const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=url;
-    v.addEventListener('loadeddata',()=>{v.currentTime=Math.min(0.5,(v.duration||1)/2)},{once:true});
-    v.addEventListener('seeked',()=>{try{const ar=v.videoWidth/v.videoHeight;MEDIA_AR[url]=ar;const c=document.createElement('canvas');c.width=360;c.height=Math.round(360/ar);const g=c.getContext('2d');
-      g.drawImage(v,0,0,c.width,c.height);
-      POSTERS[url]=c.toDataURL('image/jpeg',.8)}catch(e){POSTERS[url]='data:,'}v.removeAttribute('src');v.load();scheduleRender()},{once:true});
-    v.addEventListener('error',()=>{POSTERS[url]='data:,'},{once:true});
+    const name=/^\/media\/[\w.-]+$/.test(url)?url.slice(7):null;
+    const done=src=>{POSTERS[url]=src||'fail';scheduleRender()};
+    const make=()=>{POSTER_Q.push(release=>makePoster(url,kind,name,done,release));pumpPosters()};
+    if(!name)make();
+    else{const im=new Image();   // already made earlier?
+      im.onload=()=>{if(!MEDIA_AR[url]&&im.naturalHeight)MEDIA_AR[url]=im.naturalWidth/im.naturalHeight;done(im.src)};
+      im.onerror=make;im.src='/thumb/'+name}
   }
   return null;
 }
-new EventSource('/events').onmessage=e=>{ const m=JSON.parse(e.data); if(m.from===ME&&S)return; const first=!S; S=m.state; setShared(S); relink(); if(migrateThemes())commit(); if(!ui.open&&S.items[0])ui.open=S.items[0].id; render(); if(first){loadBibles();U.last=usnap();showNotice()}else if(m.from===null&&!U.burst)U.last=usnap(); };
+function pumpPosters(){while(posterRunning<2&&POSTER_Q.length){posterRunning++;POSTER_Q.shift()(()=>{posterRunning--;pumpPosters()})}}
+function makePoster(url,kind,name,done,release){
+  let fin=false,to;
+  const draw=(src,w,h)=>{if(!w||!h)return null;MEDIA_AR[url]=w/h;
+    const c=document.createElement('canvas');c.width=Math.min(480,w);c.height=Math.max(1,Math.round(c.width*h/w));
+    c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+    if(name)c.toBlob(b=>{if(b)fetch('/thumb/'+name,{method:'POST',body:b}).catch(()=>{})},'image/jpeg',.82);   // keep it for next time
+    return c.toDataURL('image/jpeg',.82)};
+  const finish=(get,el)=>{if(fin)return;fin=true;clearTimeout(to);let src=null;try{src=get&&get()}catch(e){}
+    if(el&&el.tagName==='VIDEO'){el.removeAttribute('src');el.load()}done(src);release()};
+  if(kind==='image'){const im=new Image();to=setTimeout(()=>finish(null),20000);
+    im.onload=()=>finish(()=>draw(im,im.naturalWidth,im.naturalHeight));im.onerror=()=>finish(null);im.src=url;return}
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='metadata';
+  to=setTimeout(()=>finish(null,v),20000);   // a video that won't load doesn't hold up the others
+  const grab=()=>finish(()=>draw(v,v.videoWidth,v.videoHeight),v);
+  v.addEventListener('loadedmetadata',()=>{v.currentTime=Math.min(0.5,isFinite(v.duration)&&v.duration>0?v.duration/2:0.5)},{once:true});
+  v.addEventListener('seeked',()=>{if(v.readyState>=2)grab();else v.addEventListener('loadeddata',grab,{once:true})},{once:true});
+  v.addEventListener('error',()=>finish(null,v),{once:true});
+  v.src=url;
+}
+new EventSource('/events').onmessage=e=>{ const m=JSON.parse(e.data); if(m.from===ME&&S)return; const first=!S; S=m.state; setShared(S); relink(); if(migrateThemes())commit(); if(migrateSize124())commit(); if(!ui.open&&S.items[0])ui.open=S.items[0].id; render(); if(first){loadBibles();U.last=usnap();showNotice()}else if(m.from===null&&!U.burst)U.last=usnap(); };
 fetch('/api/info').then(r=>r.json()).then(j=>{info=j;if(ui.rtab==='lower')renderInsp(true)});
 
 /* ---------- helpers ---------- */
@@ -767,11 +793,20 @@ function defTheme(cat){const d=S.defaults&&S.defaults[cat];const t=S.themes.find
 function themeOpts(cat,cur){const list=themesIn(cat),extra=cur&&!list.some(t=>t.id===cur)&&S.themes.find(t=>t.id===cur);
   return list.concat(extra?[extra]:[]).map(t=>`<option value="${t.id}" ${t.id===cur?'selected':''}>${esc(t.name)}</option>`).join('')}
 // one-time: existing themes become song themes, with matching copies for scripture and slides
+// Version 1.3: song and slides themes move to the new default text size of 124, once (Undo puts them back).
+function migrateSize124(){
+  if(!S.settings||S.settings.size124)return false;S.settings.size124=true;
+  const old=S.themes.filter(t=>(t.cat||'song')!=='scripture'&&t.size!==124).map(t=>[t.id,t.size]);
+  old.forEach(([id])=>{S.themes.find(t=>t.id===id).size=124});
+  if(old.length)setTimeout(()=>toast(`Song and slides themes now use text size 124 (${old.length} theme${old.length===1?'':'s'} changed)`,
+    {label:'Undo',fn:()=>{old.forEach(([id,sz])=>{const t=S.themes.find(x=>x.id===id);if(t)t.size=sz});commit();toast('Theme sizes put back')}},15000),800);
+  return true;
+}
 function migrateThemes(){
   if(S.themes.every(t=>t.cat))return false;
   const orig=S.themes.filter(t=>!t.cat);orig.forEach(t=>t.cat='song');
   const map={scripture:{},slides:{}};
-  for(const cat of ['scripture','slides'])orig.forEach(t=>{const c={...t,id:'t'+uid(),cat};map[cat][t.id]=c.id;S.themes.push(c)});
+  for(const cat of ['scripture','slides'])orig.forEach(t=>{const c={...t,id:'t'+uid(),cat};if(cat==='scripture'&&c.size===124)c.size=88;map[cat][t.id]=c.id;S.themes.push(c)});   // scripture keeps the smaller default size (verses are longer)
   const re=(o,cat)=>{if(o&&map[cat][o.theme])o.theme=map[cat][o.theme]};
   const fixItem=it=>{const cat=catOf(it.type);if(cat==='song')return;re(it,cat);(it.slides||[]).forEach(x=>re(x,cat))};
   (S.services||[]).forEach(sv=>(sv.items||[]).forEach(fixItem));S.items.forEach(fixItem);if(S.temp)fixItem(S.temp);
@@ -959,7 +994,7 @@ function renderSongs(){
     <div class="song" ondblclick="addSong('${s.id}')" title="Double-click to add to the service">
       <div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${hl(s.title,q)}</div>
       ${snip?`<div class="snip">${hl(snip,q)}</div>`:''}
-      <div class="acts"><button class="btn sm primary" onclick="addSong('${s.id}')">Add to service</button><button class="btn sm" onclick="openSong('${s.id}')">Edit</button><button class="btn sm" onclick="pinSongFav('${s.id}')" title="Pin the whole song to favourites">★</button></div>
+      <div class="acts"><button class="btn sm" onclick="openSong('${s.id}')">Edit</button><button class="btn sm" onclick="pinSongFav('${s.id}')" title="Pin the whole song to favourites">★</button><button class="btn sm primary" onclick="addSong('${s.id}')">Add to service</button></div>
     </div>`).join(''):`<div class="empty">No songs match “${esc(q)}”.</div>`;
 }
 function liveOpts(s){return{hideText:!S.layers.text,black:S.layers.black,ref:s&&s.ref}}
@@ -1131,7 +1166,7 @@ function rteHTML(s,t){
   return `<div class="rte">
     <div class="rtebar" id="rteBar">
       <select class="rtefont" id="rteFont" title="Font" onchange="rteFont(this.value)">${fontOptions(t.font)}</select>
-      <div class="rtesize" title="Text size"><button class="rtb" onmousedown="event.preventDefault()" onclick="rteSize(-1)" title="Smaller">A−</button><input id="rteSizeIn" type="number" min="30" max="200" value="${t.size||88}" title="Size of the whole slide's text" onchange="st('size',Math.min(200,Math.max(30,+this.value||88)));renderInsp(true)"><button class="rtb" onmousedown="event.preventDefault()" onclick="rteSize(1)" title="Larger">A+</button></div>
+      <div class="rtesize" title="Text size"><button class="rtb" onmousedown="event.preventDefault()" onclick="rteSize(-1)" title="Smaller">A−</button><input id="rteSizeIn" type="number" min="30" max="200" value="${t.size||124}" title="Size of the whole slide's text" onchange="st('size',Math.min(200,Math.max(30,+this.value||124)));renderInsp(true)"><button class="rtb" onmousedown="event.preventDefault()" onclick="rteSize(1)" title="Larger">A+</button></div>
       ${btn('rteX','clear','T<small>×</small>','Clear formatting')}
       <span class="rtebreak"></span>
       ${btn('rteB','bold','<b>B</b>','Bold (Ctrl+B)')}${btn('rteI','italic','<i>I</i>','Italic (Ctrl+I)')}${btn('rteU','underline','<u>U</u>','Underline (Ctrl+U)')}
@@ -1177,7 +1212,7 @@ function rteSize(dir){
       while(f.firstChild)sp.appendChild(f.firstChild);f.replaceWith(sp);made.push(sp)});
     if(made.length){const r=document.createRange();r.setStartBefore(made[0]);r.setEndAfter(made[made.length-1]);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);ui.rteRange=r.cloneRange()}   // keep the text selected
     rteChanged();rteState();return}
-  const t=ui.rteEff||{};st('size',Math.min(200,Math.max(30,(t.size||88)+dir*6)));renderInsp(true);
+  const t=ui.rteEff||{};st('size',Math.min(200,Math.max(30,(t.size||124)+dir*6)));renderInsp(true);
 }
 function rtePaste(e){e.preventDefault();document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text/plain'))}
 // toolbar state: what the next click will change, and which of B / I / U are on
@@ -1371,7 +1406,7 @@ function renderThemeEditor(){
 function removeOverlay(i){const t=theme(ui.editTheme);(t.overlays||[]).splice(i,1);commit();renderThemeEditor()}
 function newTheme(dup,edit,cat){
   cat=cat||(dup?theme(ui.editTheme).cat:ui.edCat)||ui.thCat||'song';if(!$('thModal').classList.contains('show'))ui.edCat=cat;
-  const base=dup?theme(ui.editTheme):{font:'Segoe UI',weight:600,size:88,lineHeight:1.25,color:'#ffffff',bg:'#111827',bg2:'#334155',bgImage:'',bgVideo:'',align:'center',valign:'middle',shadow:true,upper:false};
+  const base=dup?theme(ui.editTheme):{font:'Segoe UI',weight:600,size:cat==='scripture'?88:124,lineHeight:1.25,color:'#ffffff',bg:'#111827',bg2:'#334155',bgImage:'',bgVideo:'',align:'center',valign:'middle',shadow:true,upper:false};
   const t={...base,id:'t'+uid(),name:dup?base.name+' copy':'New theme',cat};if(t.overlays)t.overlays=t.overlays.map(o=>({...o,id:uid(),media:{...o.media}}));S.themes.push(t);ui.editTheme=t.id;ui.edCat=cat;commit();
   if(edit){if(!$('thModal').classList.contains('show'))openThemeEditor(t.id);else renderThemeEditor();setTimeout(()=>{$('th_name').focus();$('th_name').select()},50)}
 }
@@ -2493,7 +2528,7 @@ function rzMount(el,t){
 function rzRefresh(el){
   const c=rzCtx(el._t),stage=el.querySelector('.rzstage'),fr=el.querySelector('.rzframe');
   if(!c){stage.innerHTML='';fr.style.display='none';return}
-  const key=JSON.stringify([c.m.id,c.m.url,c.theme.bg,c.theme.bg2,c.theme.bgImage,c.theme.bgVideo,c.text,c.ref,c.theme.font,c.theme.size,c.theme.color]);
+  const key=JSON.stringify([c.m.id,c.m.url,POSTERS[c.m.url]||"",c.theme.bg,c.theme.bg2,c.theme.bgImage,c.theme.bgVideo,c.text,c.ref,c.theme.font,c.theme.size,c.theme.color]);
   if(el._k!==key){el._k=key;stage.innerHTML=slideHTML(c.text,c.theme,{media:c.m,ref:c.ref,mode:'thumb',html:c.html});fitSlides(stage)}
   const mel=stage.querySelector('[data-mel]');if(mel)mel.style.cssText=mediaCSS(c.m);
   const W=el.clientWidth,H=el.clientHeight,f=rzFrame(c.m,W,H);
@@ -2610,11 +2645,11 @@ function shortcutsHTML(){
 }
 function aboutHTML(){
   return `<div class="about"><div class="brandprev" style="margin-bottom:16px"><div class="bigicon" style="background:${iconBg(cfg().icon)}">${iconInner(cfg().icon)}</div>
-    <div><h3 style="margin:0">${esc(cfg().appName||'Church Screens')}</h3><div class="sub" style="margin:2px 0 0">Version 1.2 · presentation software for worship services</div></div></div>
+    <div><h3 style="margin:0">${esc(cfg().appName||'Church Screens')}</h3><div class="sub" style="margin:2px 0 0">Version 1.3 · presentation software for worship services</div></div></div>
     <p>Church Screens runs your song lyrics, scripture, announcements, pictures and videos on the screens, and sends lyric and scripture lower thirds to your livestream. The output window goes to your second screen (or to OBS over HDMI); the lower third is a page OBS shows as a Browser Source.</p>
     <h4>Left panel</h4><ul>
       <li><b>Service</b> – the running order for this service. Drag to reorder, right-click for options, double-click to edit. “All services…” keeps past and future services. Each time the app opens it starts on a blank service; to keep it, open <b>All services…</b>, give it a name and click Save. You can also open a saved service from there.</li>
-      <li><b>Songs</b> – your song library. Search by title or by words in the lyrics. Import songs from EasyWorship, OpenLP, Quelea, OpenSong, OpenLyrics or text files, and give songs arrangements (verse/chorus order).</li>
+      <li><b>Songs</b> – your song library. Search by title or by words in the lyrics. Import songs from EasyWorship, OpenLP, Quelea, OpenSong, OpenLyrics or text files, and give songs arrangements (verse/chorus order). Point at a song to show its <b>Edit</b>, <b>★</b> (pin to favorites) and <b>Add to service</b> buttons, or double-click it to add it to the service.</li>
       <li><b>Bible</b> – pick a book, chapter and verses with the blocks, type a reference (jn 3:16), or search for words. Show a verse live without adding it, or add it to the service. Translations are imported from CSV files.</li>
       <li><b>Slides</b> – your own reusable slides (announcements, welcome, offering…), with pictures and videos.</li>
       <li><b>Media</b> – pictures and videos. Double-click to show one live; right-click to rename; set its size and position; use it as a theme background.</li>
@@ -2626,7 +2661,7 @@ function aboutHTML(){
       <li><b>Favorites</b> along the top are one click away (also on keys 1–9). Pin a single slide, or a whole song, slide set or video: use <b>＋ Pin</b>, the ★ button in Songs, or right-click a service item or media. A whole-item favorite plays from its first slide; step through it with the arrow keys, or add it to the service.</li></ul>
     <h4>Right panel</h4><ul>
       <li><b>Slide</b> – the selected slide's text (sent with Update), its picture, and its text style. The toolbar above the text works like a word processor: select some words to make just them bold, italic, underlined, a different colour, font or size; with nothing selected it changes the whole slide.</li>
-      <li><b>Themes</b> – Song, Scripture and Slides themes. Design them in the Theme Editor: fonts, colors, shadow, background picture or motion video, and logos on every slide.</li>
+      <li><b>Themes</b> – Song, Scripture and Slides themes. Design them in the Theme Editor: fonts, colors, shadow, background picture or motion video, and logos on every slide. Song and slides themes use text size 124 by default, scripture themes 88.</li>
       <li><b>Lower 3rd</b> – the look of the lyrics/scripture bar on the livestream, and the address to paste into OBS.</li>
       <li><b>Transitions</b> – how text and backgrounds change between slides.</li></ul>
     <h4>Top bar</h4><ul><li><b>Clear Text</b>, <b>Lower Third</b> and <b>Black</b> control what's on screen; <b>Alert</b> scrolls a message along the bottom of the screen.</li></ul>

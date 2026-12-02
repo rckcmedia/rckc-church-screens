@@ -20,8 +20,9 @@ function mediaCSS(m){
 function videoTag(url,fit,mode,o={}){
   // Thumbnails show a still frame (made once per video) instead of a video player, which keeps the operator screen light.
   if(mode==='thumb'&&typeof getPoster==='function'){
-    const p=getPoster(url);
-    return p?`<img ${o.data?'data-mel="1"':''} src="${p}" style="${o.css||FILL+'object-fit:'+(fit||'cover')}">`:`<div style="${FILL}background:#111"></div>`;
+    const p=getPoster(url,'video');
+    return p?`<img ${o.data?'data-mel="1"':''} src="${p}" style="${o.css||FILL+'object-fit:'+(fit||'cover')}">`
+      :`<div style="${FILL}background:#111;display:grid;place-items:center;color:#555;font-size:8cqw">▶</div>`;   // while the still frame is being made
   }
   const play=mode!=='thumb';
   return `<video ${o.data||''} src="${esc(url)}${play?'':'#t=0.5'}" ${play?'autoplay':''} ${o.loop!==false?'loop':''} ${mode==='live'&&o.mute===false?'':'muted'} playsinline preload="${play?'auto':'metadata'}" style="${o.css||FILL+'object-fit:'+(fit||'cover')+';background:#000'}"></video>`;
@@ -53,7 +54,7 @@ function bgHTML(t,media,opts={}){
     // the slide's theme shows around a picture/video that has been shrunk or moved
     const css=mediaCSS(media);
     const inner=media.type==='video'?videoTag(media.url,media.fit,mode,{loop:media.loop,mute:media.mute,data:'data-media="1" data-mel="1"',css})
-      :`<img data-mel="1" src="${esc(media.url)}" style="${css}">`;
+      :`<img data-mel="1" src="${esc(mode==='thumb'&&typeof getPoster==='function'&&getPoster(media.url,'image')||media.url)}" style="${css}">`;   // thumbnails use a small copy once it's made
     const tv=t&&t.bgVideo?videoTag(t.bgVideo,'cover',mode==='live'?'monitor':mode,{loop:true}):'';
     return `<div class="slide bg" style="${FILL}overflow:hidden;background:${t?themeBg(t):'#000'}">${tv}${inner}${opts.noOv?'':overlayHTML(t,mode)}</div>`;
   }

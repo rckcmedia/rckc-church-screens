@@ -1,9 +1,9 @@
 (function(){
 const d={v:2,
  themes:[
-  {id:'t1',name:'Midnight',font:'Segoe UI',weight:600,size:88,lineHeight:1.25,color:'#ffffff',bg:'#0b1a33',bg2:'#1d3b6e',bgImage:'',align:'center',valign:'middle',shadow:true,upper:false},
-  {id:'t2',name:'Warm Sunday',font:'Georgia',weight:400,size:84,lineHeight:1.3,color:'#fff8ec',bg:'#3a1d12',bg2:'#a04a24',bgImage:'',align:'center',valign:'middle',shadow:true,upper:false},
-  {id:'t3',name:'Clean White',font:'Segoe UI',weight:700,size:80,lineHeight:1.2,color:'#14181f',bg:'#f4f1ea',bg2:'#f4f1ea',bgImage:'',align:'center',valign:'middle',shadow:false,upper:true}
+  {id:'t1',name:'Midnight',font:'Segoe UI',weight:600,size:124,lineHeight:1.25,color:'#ffffff',bg:'#0b1a33',bg2:'#1d3b6e',bgImage:'',align:'center',valign:'middle',shadow:true,upper:false},
+  {id:'t2',name:'Warm Sunday',font:'Georgia',weight:400,size:124,lineHeight:1.3,color:'#fff8ec',bg:'#3a1d12',bg2:'#a04a24',bgImage:'',align:'center',valign:'middle',shadow:true,upper:false},
+  {id:'t3',name:'Clean White',font:'Segoe UI',weight:700,size:124,lineHeight:1.2,color:'#14181f',bg:'#f4f1ea',bg2:'#f4f1ea',bgImage:'',align:'center',valign:'middle',shadow:false,upper:true}
  ],
  lower:{font:'Segoe UI',weight:600,size:46,color:'#ffffff',box:'#0b1a33',boxOpacity:0.85,radius:10,bottom:7,width:78,align:'center',anim:'slide',accent:'#f2b544'},
  songs:[

@@ -144,7 +144,7 @@ function cleanTempMedia(){
   const gone=temp.filter(m=>!rest.includes('"'+m.id+'"'));if(!gone.length)return;
   state.media=state.media.filter(m=>!gone.includes(m));
   const still=JSON.stringify(state);
-  for(const m of gone){const f=String(m.url||'').replace(/^\/media\//,'');if(f&&!still.includes('/media/'+f))try{fs.unlinkSync(path.join(MEDIA,path.basename(f)))}catch{}}
+  for(const m of gone){const f=String(m.url||'').replace(/^\/media\//,'');if(f&&!still.includes('/media/'+f)){try{fs.unlinkSync(path.join(MEDIA,path.basename(f)))}catch{};try{fs.unlinkSync(path.join(DATA,'thumbs',path.basename(f)+'.jpg'))}catch{}}}
   save();
 }
 // Reads the saved data. If the file is missing it's a first run (sample content). If it's there but damaged,
@@ -259,6 +259,18 @@ exports.start=(port,dataDir)=>new Promise(ok=>{
       const ws=fs.createWriteStream(path.join(MEDIA,name));req.pipe(ws);
       ws.on('finish',()=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({url:'/media/'+name}))});
       ws.on('error',e=>{console.error('upload failed',e);try{fs.unlinkSync(path.join(MEDIA,name))}catch{};json(res,{error:'The file could not be saved (is the disk full?)'},500)});return;
+    }
+    // Small still pictures for video/picture thumbnails, made once by the operator screen and kept in the data folder
+    // (thumbs/<media file name>.jpg) so they show straight away after a restart.
+    if(url.startsWith('/thumb/')){
+      const f=path.join(DATA,'thumbs',path.basename(url)+'.jpg');
+      if(req.method==='POST'){
+        if(!local)return json(res,{error:'Only allowed on the computer running Church Screens'},403);
+        readBody(req).then(b=>{if(!b.length||b.length>2e6)return json(res,{error:'bad thumbnail'},400);
+          try{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,b);json(res,{ok:true})}catch(e){json(res,{error:String(e)},500)}}).catch(()=>json(res,{error:'upload failed'},400));
+        return;
+      }
+      return fs.readFile(f,(e,d)=>{if(e){res.statusCode=404;return res.end()}res.writeHead(200,{'Content-Type':'image/jpeg','Cache-Control':'max-age=86400'});res.end(d)});
     }
     let file;
     if(url.startsWith('/media/')){
